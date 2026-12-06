@@ -9,7 +9,7 @@ import { paintFitted, packStrokes } from "./drawing.js";
 import { tr } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
-const HINT_AFTER = 3;        // wrong guesses before the first letter is shown
+const HINT_EVERY = 3;        // every this many wrong guesses, one more letter is shown
 const MAX_STROKES_JSON = 180_000;
 const DONE_SHOWN = 30;       // finished drawings listed
 
@@ -58,6 +58,7 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
 
   // ---------- lifecycle ----------
   async function start() {
+    $("sk-hard").checked = isHard();
     await load();
     channel = sb
       .channel("sketches")
@@ -110,6 +111,17 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
   const toGuess = () => newest().filter((r) => r.status === "guessing" && r.guesser_id === meId());
   const myTurns = () => (missing ? 0 : toGuess().length);
   const tries = (r) => r.guesses.length;
+  const wrongCount = (r) => r.guesses.filter((g) => !isRight(g, r.word)).length;
+  /** Letters given away so far: one per HINT_EVERY wrong guesses, never all of them. */
+  const hintCount = (r) => Math.max(0, Math.min(Math.floor(wrongCount(r) / HINT_EVERY), norm(r.word).length - 1));
+
+  // Hard mode: a setting for each of you, on this phone
+  const hardKey = () => `duo-hard-mode-${meId()}`;
+  const isHard = () => { try { return localStorage.getItem(hardKey()) === "1"; } catch { return false; } };
+  $("sk-hard").addEventListener("change", (e) => {
+    try { localStorage.setItem(hardKey(), e.target.checked ? "1" : "0"); } catch {}
+    if (openId && $("sk-round").open) renderRound(rows.get(openId), false);
+  });
 
   // ---------- the list ----------
   function render() {
@@ -208,20 +220,32 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
       ? tr("{name} drew…", { name: nameOf(r.drawer_id) })
       : tr("You drew “{word}”", { word: r.word });
 
-    // the word: blanks while guessing, with the first letter as a hint after a few tries
+    // the word: blanks while guessing (none in hard mode), with one more letter
+    // shown, from the start, every few wrong guesses (never the whole word)
     const blanks = $("sk-r-word");
     blanks.replaceChildren();
-    if (guessing && iGuess) {
-      const hint = tries(r) >= HINT_AFTER;
-      let first = true;
+    const shown = hintCount(r);
+    const hard = isHard();
+    blanks.classList.toggle("hard", guessing && iGuess && hard);
+    if (guessing && iGuess && hard) {
+      // only the letters given so far, and no clue how many are left
+      let left = shown, out = "";
+      for (const ch of r.word) {
+        if (!left) break;
+        out += ch.toUpperCase();
+        if (/[\p{L}\p{N}]/u.test(ch)) left--;
+      }
+      blanks.textContent = out ? out + "…" : "?";
+      blanks.setAttribute("aria-label", shown ? tr("Starts with {s}", { s: out }) : tr("Hard mode"));
+    } else if (guessing && iGuess) {
+      let left = shown;
       for (const ch of r.word) {
         const s = document.createElement("span");
         if (/\s/.test(ch)) s.className = "gap";
         else if (!/[\p{L}\p{N}]/u.test(ch)) s.textContent = ch;
         else {
           s.className = "blank";
-          if (hint && first) s.textContent = ch.toUpperCase();
-          first = false;
+          if (left > 0) { s.textContent = ch.toUpperCase(); left--; }
         }
         blanks.append(s);
       }
@@ -239,7 +263,11 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
     } else if (r.status === "gave_up") {
       status = iGuess ? tr("You gave up") : tr("{name} gave up", { name: nameOf(r.guesser_id) });
     } else if (iGuess) {
-      status = tr("{n} letters", { n: norm(r.word).length }) + (tries(r) >= HINT_AFTER ? tr(" · here's the first one") : "");
+      const next = HINT_EVERY - (wrongCount(r) % HINT_EVERY);
+      const more = shown < norm(r.word).length - 1
+        ? tr(next === 1 ? " · a letter after 1 more wrong guess" : " · a letter after {n} more wrong guesses", { n: next })
+        : "";
+      status = (hard ? tr("Hard mode") : tr("{n} letters", { n: norm(r.word).length })) + more;
     } else {
       status = tr(tries(r) ? "{name} is guessing…" : "{name} hasn't opened it yet", { name: nameOf(r.guesser_id) });
     }

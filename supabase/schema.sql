@@ -716,14 +716,81 @@ exception when duplicate_object then null;
 end $$;
 
 -- ---------------------------------------------------------------------
+-- AR photos (ar.js): something saved "on" a photo (a note, plus a photo,
+-- drawing, GIF, sticker, voice note, video or link). Scanning the photo with
+-- the camera brings it up. `mind` is MindAR's fingerprint of the photo
+-- (base64), worked out on the phone that made it. Both of you see all of
+-- them (except hidden ones, below); only the one who made it can delete it.
+-- ---------------------------------------------------------------------
+create table if not exists public.ar_photos (
+  id           bigint generated always as identity primary key,
+  author_id    uuid not null default auth.uid() references public.members(user_id) on delete cascade,
+  image_path   text not null,                                   -- the photo you scan
+  aspect       real not null check (aspect between 0.1 and 10),
+  mind         text not null check (char_length(mind) < 4000000),
+  note         text check (char_length(note) <= 500),
+  kind         text check (kind in ('photo', 'gif', 'sticker', 'audio', 'video', 'link')), -- null = just the note
+  body         text check (char_length(body) <= 2000),          -- GIPHY or link URL
+  media_path   text,                                            -- photo, drawing, audio, video
+  media_aspect real check (media_aspect between 0.1 and 10),
+  duration     real check (duration between 0 and 600),
+  created_at   timestamptz not null default now(),
+  constraint ar_has_something check (kind is not null or char_length(btrim(coalesce(note, ''))) > 0),
+  constraint ar_content_fields check (
+    (kind is null and media_path is null and body is null)
+    or (kind in ('photo', 'audio', 'video') and media_path is not null)
+    or (kind in ('gif', 'sticker') and body ~ '^https://(media[0-9]*|i)\.giphy\.com/')
+    or (kind = 'link' and body ~ '^https?://')
+  )
+);
+create index if not exists ar_photos_created_idx on public.ar_photos (created_at desc);
+
+-- hidden: a surprise. The other one doesn't see it in their list until they
+-- find it by scanning the photo (found_at, set by ar_found()). The row is
+-- still readable (the scan needs its fingerprint); the app keeps it out of view.
+alter table public.ar_photos add column if not exists hidden boolean not null default false;
+alter table public.ar_photos add column if not exists found_at timestamptz;
+
+-- The other one scanned a hidden AR photo: it shows in their list from now on
+create or replace function public.ar_found(ar_id bigint)
+returns void
+language sql security definer set search_path = ''
+as $$
+  update public.ar_photos set found_at = now()
+   where id = ar_id and hidden and found_at is null
+     and author_id <> auth.uid() and public.is_member();
+$$;
+
+alter table public.ar_photos enable row level security;
+
+drop policy if exists "members read ar photos" on public.ar_photos;
+create policy "members read ar photos" on public.ar_photos for select to authenticated
+  using (public.is_member());
+
+drop policy if exists "members add own ar photos" on public.ar_photos;
+create policy "members add own ar photos" on public.ar_photos for insert to authenticated
+  with check (
+    public.is_member()
+    and author_id = auth.uid()
+    and image_path like auth.uid()::text || '/%'
+    and (media_path is null or media_path like auth.uid()::text || '/%')
+  );
+
+drop policy if exists "delete own ar photos" on public.ar_photos;
+create policy "delete own ar photos" on public.ar_photos for delete to authenticated
+  using (author_id = auth.uid());
+
+-- ---------------------------------------------------------------------
 -- Notifications: push messages to your phones, sent by the duo-photos
 -- Worker (cloudflare/photos-worker.js). Every minute it calls push_due(),
 -- which works out what's new for each of you and moves its bookmarks on,
 -- so nothing is sent twice. What each of you wants is in push_prefs.
---   board        new things on the board (at most every 10 min, batched)
+--   board        new things on the board (batched, at most every
+--                board_every minutes, 10 by default)
 --   games        your turn, game over, Draw & Guess
 --   mail         a postcard arrived
---   gifts        a box waiting for you today, at 8:00 (board timezone)
+--   gifts        a box waiting for you today, at gifts_at (8:00 by default)
+--                on your phone's own clock
 --   trip_next    the next step of a trip: 3 h before a flight, 1 h before
 --                a train or transport, 30 min before anything else
 --   trip_arrive  20 min before a flight, train or transport arrives
@@ -750,6 +817,8 @@ create table if not exists public.push_prefs (
   trip_arrive boolean not null default true,
   active_at   timestamptz                       -- last seen with Duo open
 );
+alter table public.push_prefs add column if not exists board_every smallint not null default 10 check (board_every between 0 and 1440);
+alter table public.push_prefs add column if not exists gifts_at time not null default '08:00';
 
 -- Where push_due() got to, per person and topic (only the server reads it)
 create table if not exists public.push_cursors (
@@ -825,7 +894,8 @@ declare
   t_rows  timestamptz := now() - interval '20 seconds'; -- a row saved this instant may not be visible yet
   bz      text := coalesce((select s.timezone from public.settings s limit 1), 'UTC');
   b_today date := (now() at time zone bz)::date;
-  at8     timestamptz := (b_today + time '08:00') at time zone bz;
+  u_today date;
+  at_gift timestamptz;
   m       record;
   r       record;
   other   text;
@@ -841,12 +911,16 @@ begin
   loop
     select mb.display_name into other from public.members mb where mb.user_id <> m.user_id limit 1;
     active := coalesce(m.active_at > t_now - interval '2 minutes', false);
+    -- This person's own clock (their phone's timezone), for gifts and trips
+    uz := coalesce((select s.timezone from public.push_subscriptions s
+                     where s.user_id = m.user_id and s.timezone is not null
+                     order by s.updated_at desc limit 1), bz);
 
-    -- Board: batched, at most every 10 minutes. While waiting, the bookmark stays put.
+    -- Board: batched, at most every board_every minutes. While waiting, the bookmark stays put.
     c := greatest(coalesce((select pc.at from public.push_cursors pc where pc.user_id = m.user_id and pc.topic = 'board'), t_rows), t_rows - interval '1 hour');
     if not m.board then
       perform public.push_mark(m.user_id, 'board', t_rows);
-    elsif coalesce((select pc.at from public.push_cursors pc where pc.user_id = m.user_id and pc.topic = 'board_sent'), '-infinity') < t_now - interval '10 minutes' then
+    elsif coalesce((select pc.at from public.push_cursors pc where pc.user_id = m.user_id and pc.topic = 'board_sent'), '-infinity') <= t_now - make_interval(mins => m.board_every) then
       select count(*), min(i.kind) into n, k
         from public.items i where i.author_id <> m.user_id and i.created_at > c and i.created_at <= t_rows;
       if n > 0 and not active then
@@ -896,26 +970,26 @@ begin
     end if;
     perform public.push_mark(m.user_id, 'mail', t_now);
 
-    -- Gifts: from 8:00 on their day (and any box filled for today after that)
-    if t_now >= at8 then
+    -- Gifts: from gifts_at on the phone's clock on their day (and any box filled
+    -- for today after that). Never before the box's day has started on the board.
+    u_today := (t_now at time zone uz)::date;
+    at_gift := (u_today + m.gifts_at) at time zone uz;
+    if t_now >= at_gift and b_today >= u_today then
       c := coalesce((select pc.at from public.push_cursors pc where pc.user_id = m.user_id and pc.topic = 'gifts'), '-infinity');
       if m.gifts then
         select count(*), max(g.occasion) into n, k from public.gifts g
-         where g.to_id = m.user_id and g.day = b_today and g.opened_at is null
-           and (c < at8 or g.created_at > c);
+         where g.to_id = m.user_id and g.day = u_today and g.opened_at is null
+           and (c < at_gift or g.created_at > c);
         if n > 0 then
-          user_id := m.user_id; topic := 'gifts'; tag := 'gift-' || b_today;
-          data := jsonb_build_object('from', other, 'occasion', k, 'day', extract(day from b_today)::int);
+          user_id := m.user_id; topic := 'gifts'; tag := 'gift-' || u_today;
+          data := jsonb_build_object('from', other, 'occasion', k, 'day', extract(day from u_today)::int);
           return next;
         end if;
       end if;
       perform public.push_mark(m.user_id, 'gifts', t_now);
     end if;
 
-    -- Trips: times are on the local clock, so read them in this person's phone timezone
-    uz := coalesce((select s.timezone from public.push_subscriptions s
-                     where s.user_id = m.user_id and s.timezone is not null
-                     order by s.updated_at desc limit 1), bz);
+    -- Trips: times are on the local clock, so read them in this person's phone timezone (uz)
     c := greatest(coalesce((select pc.at from public.push_cursors pc where pc.user_id = m.user_id and pc.topic = 'trips'), t_now), t_now - interval '20 minutes');
     if m.trip_next or m.trip_arrive then
       for r in

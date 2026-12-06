@@ -191,13 +191,13 @@ export function createGifts({ sb, getMe, getMembers, colorOf, toast, photos, get
     const n = waitingForMe().length;
     $("gift-badge").hidden = !n;
     $("gift-badge").textContent = n ? String(n) : "";
-    if ($("gift-plan").open) renderPlanner();
+    if (window.appPageOpen("gifts")) renderPlanner();
   }
 
   // ---------- planner: every box you can fill ----------
   function openPlanner() {
     renderPlanner();
-    $("gift-plan").showModal();
+    window.openAppPage("gifts");
   }
 
   function renderPlanner() {
@@ -555,7 +555,7 @@ export function createGifts({ sb, getMe, getMembers, colorOf, toast, photos, get
     if (channel) sb.removeChannel(channel);
     channel = null;
     clearTimeout(reloadTimer);
-    for (const d of ["gift-plan", "gift-compose", "gift-view"]) if ($(d).open) $(d).close();
+    for (const d of ["gift-compose", "gift-view"]) if ($(d).open) $(d).close();
     gifts.clear();
     contents.clear();
     birthdays.clear();

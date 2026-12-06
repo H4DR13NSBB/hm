@@ -68,6 +68,12 @@ const TABLES = {
     fields: ["word", "strokes", "guesser_id"], required: ["word", "strokes", "guesser_id"],
     defaults: { guesses: [], status: "guessing", finished_at: null, pinned: false },
   },
+  ar_photos: {
+    key: "duo-demo-ar-photos", editable: [], by: "author_id",
+    fields: ["image_path", "aspect", "mind", "note", "kind", "body", "media_path", "media_aspect", "duration", "hidden"],
+    required: ["image_path", "aspect", "mind"],
+    defaults: { note: null, kind: null, body: null, media_path: null, media_aspect: null, duration: null, hidden: false, found_at: null },
+  },
   postcards: {
     key: "duo-demo-postcards", editable: [], by: "from_id",
     fields: ["to_id", "stamp", "front_image", "front_text", "front_bg", "back_image", "back_text", "back_bg",
@@ -382,6 +388,7 @@ export function createMockClient() {
     if (table === "games") return row.next_id === me() && !row.winner; // only on your turn
     if (table === "gifts") return row.from_id === me() && !row.opened_at;  // take back unopened boxes
     if (table === "gift_contents") return false;
+    if (table === "ar_photos") return row.author_id === me(); // only your own
     return true;
   }
 
@@ -544,6 +551,16 @@ export function createMockClient() {
           c.read_at = new Date().toISOString();
           save("postcards", all);
           emit("postcards", "UPDATE", c);
+        }
+        return { data: null, error: null };
+      }
+      if (name === "ar_found") {
+        const all = rows("ar_photos");
+        const r = all.find((x) => x.id === args.ar_id && x.author_id !== me() && !x.found_at);
+        if (r) {
+          r.found_at = new Date().toISOString();
+          save("ar_photos", all);
+          emit("ar_photos", "UPDATE", r);
         }
         return { data: null, error: null };
       }

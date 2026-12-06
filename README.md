@@ -25,7 +25,9 @@ duo/
 ├── drawing.js              painting pad strokes (board drawings + Draw & Guess)
 ├── media.js                recording + playing voice notes and videos
 ├── gifts.js                gift boxes (advent calendar, birthdays, anniversary)
+├── ar.js                   AR photos: save something on a photo, scan it to bring it up
 ├── push.js                 notifications (in Settings)
+├── changelog.js            "Update N" notes at the top of Settings (add one each push)
 ├── mock-supabase.js        in-browser demo backend (used until config.js has real keys)
 ├── config.js               your Supabase URL + anon key
 ├── manifest.webmanifest    Home Screen app settings
@@ -53,6 +55,13 @@ duo/
   Fill them whenever you like: a box shows up at the top of its day on the board, and only then. What's inside stays
   hidden from the other person (by the database, not just the screen) until they open it, on the day or later.
   You can change or empty your box until it's opened. Birthdays and the anniversary are set in `add-members.sql`.
+- **AR photos** (swipe the dock up: **AR photo** to make one, **Scan** to scan, `ar.js`): save a note plus a photo,
+  a drawing made right on the photo, a GIF, a voice note, a video or a link "on" a photo. Point the camera at that
+  photo (printed, framed or on a screen) and it comes up: on top of the photo in the camera, or full screen if
+  **Settings > AR photos** is off on that phone. Recognition runs on the phone with [MindAR](https://github.com/hiukim/mind-ar-js),
+  loaded from the CDN only when needed. The photo's fingerprint is worked out once when it's made and kept in the
+  database (`ar_photos.mind`), and cached on each phone. Detailed photos work best, plain ones poorly. The camera
+  needs the https site (or localhost), not a phone on `http://192.168…`.
 - **At midnight** (in the timezone you set) today's section locks for both of you, enforced by the database.
   A new empty day appears on top and the board shifts down.
 - Each person has their own colour. Positions are stored relative to the board width, so it looks the same on every phone.
@@ -109,10 +118,10 @@ duo/
 The ⚙️ button in the top bar opens **Settings**: notifications, language and signing out. Tap **Turn on for this phone**
 (on iPhone this only works in the Home Screen app, iOS 16.4 or later), then pick what you want to hear about:
 
-- **New on the board**: batched, at most once every 10 minutes
+- **New on the board**: batched, at most once every 10 minutes (each of you can change this in Settings)
 - **Postcards**: when one arrives
 - **Games**: your turn, game over, and Draw & Guess (a new drawing for you, or yours was guessed)
-- **Gift boxes**: at 8:00 (board timezone) on the day one is waiting for you
+- **Gift boxes**: at 8:00 on your phone's clock (changeable in Settings) on the day one is waiting for you
 - **Trips: what's next**: 3 h before a flight, 1 h before a train or transport, 30 min before anything else with a time
 - **Trips: arriving soon**: 20 min before a flight, train or transport gets in
 
@@ -123,6 +132,11 @@ Trip times are read on the phone's own clock, like the Trips tab, so they're rig
 How it works: the `duo-photos` Worker runs every minute (cron), asks Supabase what's due (`push_due()` in `schema.sql`,
 which keeps bookmarks so nothing is sent twice), and sends standard Web Push messages; `sw.js` shows them and opens
 the right tab when tapped. Signing out stops notifications to that phone. Not available in demo mode or on Live Server.
+
+App updates: each time you push, add an entry at the top of `changelog.js` (what that push changed, in English and
+French). Settings shows it as "Update N", together with everything from the 7 days before it. Hadrien (`ADMIN_NAME` in `changelog.js` and `wrangler.toml`) also gets a
+"📣 Send the update notification" button there, which sends "✨ Duo update N" with the list of changes to the
+other phone. Tapping it opens Settings.
 
 Setup, once: rerun `supabase/schema.sql`, then in `cloudflare/`:
 

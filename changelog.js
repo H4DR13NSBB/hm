@@ -1,0 +1,40 @@
+// =============================================================================
+// What's new, shown in Settings. Add an entry at the top each time you push an
+// update: just what changed in that push, in English and French. Settings (and
+// the notification Hadrien sends from there) lists the newest entry together
+// with every entry from the 7 days before it, so a small push doesn't hide the rest.
+// =============================================================================
+
+/** Only this member sees the "send the update notification" button (the Worker checks too). */
+export const ADMIN_NAME = "Hadrien";
+
+export const UPDATES = [
+  {
+    v: 22,
+    date: "2026-12-06",
+    en: [
+      "Boop 👉: send a little notification from the top bar",
+      "Swipe up on the tab bar for more apps",
+      "Draw on a photo before you post it",
+      "Any colour you like on the drawing pad 🌈",
+      "Draw & Guess: a letter is given away every 3 wrong guesses",
+      "Draw & Guess: Hard mode, in Settings, hides how many letters there are",
+      "AR photos 📷: hide a note, drawing, GIF, voice note, video or link on a photo, then scan the photo to bring it up",
+      "Pixel: turn a photo into pixel art you can paste in WhatsApp as text, and back",
+      "Notifications: choose how often you hear about the board, and what time gift boxes ping you",
+      "What's new: see the latest updates at the top of Settings",
+    ],
+    fr: [
+      "Boop 👉 : envoie une petite notification depuis la barre du haut",
+      "Glisse vers le haut sur la barre d'onglets pour plus d'apps",
+      "Dessine sur une photo avant de la publier",
+      "N'importe quelle couleur sur la planche à dessin 🌈",
+      "Dessine et devine : une lettre est donnée toutes les 3 mauvaises réponses",
+      "Dessine et devine : le mode difficile, dans les Réglages, cache le nombre de lettres",
+      "Photos AR 📷 : cache une note, un dessin, un GIF, un vocal, une vidéo ou un lien sur une photo, puis scanne la photo pour le faire apparaître",
+      "Pixel : transforme une photo en pixel art à coller en texte dans WhatsApp, et inversement",
+      "Notifications : choisis à quelle fréquence le tableau te prévient, et à quelle heure les boîtes cadeaux sonnent",
+      "Nouveautés : les dernières mises à jour en haut des Réglages",
+    ],
+  },
+];

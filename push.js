@@ -9,6 +9,7 @@ import { tr, lang } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 const PREFS = ["board", "mail", "games", "gifts", "trip_next", "trip_arrive"];
+const DEFAULTS = { board_every: 10, gifts_at: "08:00" }; // minutes between board pushes; gift push time (phone's clock)
 const SEEN_EVERY = 60_000; // while Duo is open, so board and game pushes wait
 
 function b64urlBytes(s) {
@@ -41,7 +42,7 @@ export function createPush({ sb, getMe, toast, callWorker, publicKey, demo, isIO
 
   async function loadPrefs() {
     const { data } = await sb.from("push_prefs").select("*").eq("user_id", getMe().id).maybeSingle();
-    prefs = data ?? Object.fromEntries(PREFS.map((k) => [k, true]));
+    prefs = { ...Object.fromEntries(PREFS.map((k) => [k, true])), ...DEFAULTS, ...data };
   }
 
   function seen() {
@@ -90,10 +91,11 @@ export function createPush({ sb, getMe, toast, callWorker, publicKey, demo, isIO
   }
 
   async function setPref(key, value) {
+    const before = prefs[key];
     prefs = { ...prefs, [key]: value };
     const { error } = await sb.from("push_prefs").upsert({ user_id: getMe().id, [key]: value });
     if (error) {
-      prefs = { ...prefs, [key]: !value };
+      prefs = { ...prefs, [key]: before };
       toast(tr("Couldn't save that: ") + error.message);
       render();
     }
@@ -118,6 +120,18 @@ export function createPush({ sb, getMe, toast, callWorker, publicKey, demo, isIO
       input.checked = !!prefs?.[input.dataset.pref];
       input.disabled = !prefs || busy;
     }
+    // The extra settings under a topic only matter while it's on
+    const every = $("push-prefs").querySelector("[data-pref-num]");
+    every.value = String(prefs?.board_every ?? DEFAULTS.board_every);
+    if (every.selectedIndex < 0) { // a value set elsewhere that isn't in the list
+      every.add(new Option(tr("once every {n} min", { n: every.value }), every.value));
+      every.value = String(prefs.board_every);
+    }
+    every.closest(".pref-row").hidden = !prefs?.board;
+    const at = $("push-prefs").querySelector("[data-pref-time]");
+    at.value = String(prefs?.gifts_at ?? DEFAULTS.gifts_at).slice(0, 5);
+    at.closest(".pref-row").hidden = !prefs?.gifts;
+    every.disabled = at.disabled = !prefs || busy;
     for (const b of [$("push-on"), $("push-off"), $("push-test")]) b.disabled = busy;
   }
 
@@ -136,8 +150,10 @@ export function createPush({ sb, getMe, toast, callWorker, publicKey, demo, isIO
     toast(sent ? tr("Sent! It should show up in a few seconds.") : tr("Nothing was sent. Try turning notifications off and on again."));
   }));
   $("push-prefs").addEventListener("change", (e) => {
-    const key = e.target.dataset.pref;
-    if (key) setPref(key, e.target.checked);
+    const { pref, prefNum, prefTime } = e.target.dataset;
+    if (pref) { setPref(pref, e.target.checked); render(); }
+    else if (prefNum) setPref(prefNum, Number(e.target.value));
+    else if (prefTime && e.target.value) setPref(prefTime, e.target.value);
   });
 
   return { start, stop, render, forget };

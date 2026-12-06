@@ -17,6 +17,15 @@
   <meta name="theme-color" content="#f6f3ef" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#161413" media="(prefers-color-scheme: dark)" />
 
+  <!-- three.js for AR photos (MindAR imports it by name); only loaded when scanning -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
   <link rel="stylesheet" href="style.css" />
   <!-- handwriting font for postcards (falls back to a system cursive offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -62,6 +71,7 @@
         <img src="icons/icon-180.png" alt="" width="32" height="32" />
         <div id="legend" class="legend"></div>
       </div>
+      <button type="button" id="boop-btn" class="icon-btn small" aria-label="Boop"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M19 2.5v2.5M21.5 5H19M17.6 2.9l.8.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
       <div class="topbar-actions">
         <button type="button" id="gift-btn" class="icon-btn small" aria-label="Gift boxes"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="8" width="17" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 12v7.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V12M12 8v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 8c-1.2-2.8-4.6-4.2-5.6-2.4C5.6 7 8.6 8 12 8zm0 0c1.2-2.8 4.6-4.2 5.6-2.4C18.4 7 15.4 8 12 8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><b id="gift-badge" class="tab-badge" hidden></b></button>
         <button type="button" id="settings-btn" class="icon-btn small" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3.5l1.6 2.2 2.7-.5.6 2.7 2.4 1.3-1.1 2.5 1.1 2.5-2.4 1.3-.6 2.7-2.7-.5L12 20.5l-1.6-2.2-2.7.5-.6-2.7-2.4-1.3 1.1-2.5-1.1-2.5 2.4-1.3.6-2.7 2.7.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></button>
@@ -339,35 +349,134 @@
       </div>
     </div>
 
-    <!-- Bottom tab bar -->
-    <nav id="tabbar" role="tablist">
-      <button type="button" role="tab" data-tab="board" aria-selected="true">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 8h5M7.5 11.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="12" y="12" width="5" height="5" rx="1" fill="currentColor"/></svg>
-        <span>Board</span>
-      </button>
-      <button type="button" role="tab" data-tab="lists" aria-selected="false">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3.5 6.5l1.3 1.3 2.2-2.6M3.5 12l1.3 1.3 2.2-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="17.5" r="1.4" fill="currentColor"/></svg>
-        <span>Lists</span>
-      </button>
-      <button type="button" role="tab" data-tab="trips" aria-selected="false">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="5.5" y="2.5" width="13" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 10.5h13M9.5 5.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="14" r="1.1" fill="currentColor"/><circle cx="15" cy="14" r="1.1" fill="currentColor"/><path d="M8.5 17.5L6 21.5M15.5 17.5l2.5 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <span>Trips</span>
-      </button>
-      <button type="button" role="tab" data-tab="questions" aria-selected="false">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 7.8a2 2 0 1 1 2.7 1.9c-.5.2-.7.6-.7 1.1v.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="13.2" r="1" fill="currentColor"/></svg>
-        <span>Questions</span>
-      </button>
-      <button type="button" role="tab" data-tab="games" aria-selected="false">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9.3 3.5v17M14.7 3.5v17M3.5 9.3h17M3.5 14.7h17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4.6 4.6l3 3M7.6 4.6l-3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-        <span>Games</span>
-        <b id="games-badge" class="tab-badge" hidden></b>
-      </button>
-      <button type="button" role="tab" data-tab="mail" aria-selected="false">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.8 7.2l8.2 6 8.2-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Mail</span>
-        <b id="mail-badge" class="tab-badge" hidden></b>
-      </button>
-    </nav>
+    <!-- Drawer app: Gift boxes: the ones you can fill -->
+    <div id="pane-gifts" class="pane" role="tabpanel" hidden>
+      <div id="gift-plan" class="pane-scroll">
+        <div class="pane-title">
+          <h2>🎁 Gift boxes</h2>
+        </div>
+        <div id="gp-body"></div>
+      </div>
+    </div>
+
+    <!-- Drawer app: Pixel: a photo -> pixel art -> text to paste in WhatsApp, and back -->
+    <div id="pane-pixel" class="pane" role="tabpanel" hidden>
+      <div id="pixel" class="pane-scroll">
+        <div class="pane-title">
+          <h2>Pixel</h2>
+        </div>
+        <div id="px-segs" class="seg-toggle" role="tablist">
+          <button type="button" data-pxseg="encode" aria-selected="true">Photo → text</button>
+          <button type="button" data-pxseg="decode" aria-selected="false">Text → photo</button>
+        </div>
+
+        <div id="px-encode" class="px-pane">
+          <p class="muted">Turn a photo into pixel art, written as text you can paste in a WhatsApp message.</p>
+          <button type="button" id="px-pick" class="primary">Pick a photo</button>
+          <input type="file" id="px-file" accept="image/*" hidden />
+          <div class="px-size">
+            <span class="muted">Pixel size</span>
+            <div id="px-presets" class="seg-toggle">
+              <button type="button" data-size="4">4</button>
+              <button type="button" data-size="8">8</button>
+              <button type="button" data-size="16">16</button>
+              <button type="button" data-size="32">32</button>
+              <button type="button" data-size="64">64</button>
+            </div>
+            <div class="px-slider">
+              <input type="range" id="px-size" min="2" max="64" value="16" aria-label="Pixel size" />
+              <b id="px-size-val">16</b>
+            </div>
+          </div>
+          <div id="px-result" class="px-pane" hidden>
+            <canvas id="px-preview" class="px-img"></canvas>
+            <textarea id="px-text" rows="4" readonly aria-label="Text"></textarea>
+            <div class="px-meta"><small id="px-count" class="px-count"></small><small id="px-note" class="muted"></small></div>
+            <div class="sheet-actions">
+              <button type="button" id="px-copy" class="primary">Copy the text</button>
+              <button type="button" id="px-share" hidden>Share</button>
+            </div>
+        </div>
+        </div>
+
+        <div id="px-decode" class="px-pane" hidden>
+          <p class="muted">Got a pixel code? Paste it here to see the picture.</p>
+          <textarea id="px-input" rows="5" placeholder="Paste the text here…" aria-label="Text"></textarea>
+          <div class="sheet-actions">
+            <button type="button" id="px-paste">Paste</button>
+            <button type="button" id="px-decode-btn" class="primary">Show the picture</button>
+          </div>
+          <small id="px-status" class="px-status muted"></small>
+          <div id="px-decoded-wrap" class="px-pane" hidden>
+            <img id="px-decoded" class="px-img" alt="Decoded picture" />
+            <div class="sheet-actions"><button type="button" id="px-save">Save the picture</button></div>
+        </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drawer app: AR photos: the list -->
+    <div id="pane-ar" class="pane" role="tabpanel" hidden>
+      <div id="ar-list" class="pane-scroll">
+        <div class="pane-title">
+          <h2>AR photos</h2>
+        </div>
+        <p class="muted small-note">Save something on a photo: a note, a picture, a drawing, a GIF, a voice note, a video or a link. Scan the photo (printed, framed or on a screen) and it comes to life.</p>
+        <div class="ar-actions">
+          <button type="button" id="ar-scan" class="primary">📷 Scan</button>
+          <button type="button" id="ar-new">+ New AR photo</button>
+        </div>
+        <p id="ar-loading" class="muted center">Loading…</p>
+        <p id="ar-missing" class="muted center" hidden>AR photos need the latest <b>supabase/schema.sql</b>. Run it once in Supabase.</p>
+        <p id="ar-empty" class="muted center" hidden>No AR photos yet. Tap <b>+ New AR photo</b> to make the first one.</p>
+        <p id="ar-secret" class="ar-secret" hidden></p>
+        <div id="ar-grid" class="ar-grid"></div>
+      </div>
+    </div>
+
+    <!-- Dock: the tab bar, with a drawer of more apps above it (swipe up / down) -->
+    <div id="dock">
+      <button type="button" id="dock-handle" aria-label="More apps" aria-expanded="false"><span></span></button>
+      <div id="dock-drawer" aria-hidden="true">
+        <div class="dock-drawer-inner">
+          <div id="app-grid" class="app-grid">
+            <button type="button" class="app-tile" data-open="scan" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 8.5V6.5A2.5 2.5 0 0 1 6.5 4h2M15.5 4h2A2.5 2.5 0 0 1 20 6.5v2M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-2M8.5 20h-2A2.5 2.5 0 0 1 4 17.5v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Scan</span></button>
+            <button type="button" class="app-tile" data-open="ar" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5l4.5-4 3.5 3 3-2.5 6 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 2l.6 1.4L20 4l-1.4.6L18 6l-.6-1.4L16 4l1.4-.6z" fill="currentColor"/></svg><span>AR photo</span></button>
+            <button type="button" class="app-tile" data-open="gifts" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="8" width="17" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 12v7.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V12M12 8v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 8c-1.2-2.8-4.6-4.2-5.6-2.4C5.6 7 8.6 8 12 8zm0 0c1.2-2.8 4.6-4.2 5.6-2.4C18.4 7 15.4 8 12 8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Gifts</span></button>
+            <button type="button" class="app-tile" data-open="pixel" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7" y="7" width="3.5" height="3.5" fill="currentColor"/><rect x="13.5" y="7" width="3.5" height="3.5" fill="currentColor" opacity=".45"/><rect x="10.25" y="10.25" width="3.5" height="3.5" fill="currentColor" opacity=".7"/><rect x="7" y="13.5" width="3.5" height="3.5" fill="currentColor" opacity=".45"/><rect x="13.5" y="13.5" width="3.5" height="3.5" fill="currentColor"/></svg><span>Pixel</span></button>
+          </div>
+        </div>
+      </div>
+      <!-- Bottom tab bar -->
+      <nav id="tabbar" role="tablist">
+        <button type="button" role="tab" data-tab="board" aria-selected="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 8h5M7.5 11.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="12" y="12" width="5" height="5" rx="1" fill="currentColor"/></svg>
+          <span>Board</span>
+        </button>
+        <button type="button" role="tab" data-tab="lists" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3.5 6.5l1.3 1.3 2.2-2.6M3.5 12l1.3 1.3 2.2-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="17.5" r="1.4" fill="currentColor"/></svg>
+          <span>Lists</span>
+        </button>
+        <button type="button" role="tab" data-tab="trips" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="5.5" y="2.5" width="13" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 10.5h13M9.5 5.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="14" r="1.1" fill="currentColor"/><circle cx="15" cy="14" r="1.1" fill="currentColor"/><path d="M8.5 17.5L6 21.5M15.5 17.5l2.5 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Trips</span>
+        </button>
+        <button type="button" role="tab" data-tab="questions" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4h0A2.5 2.5 0 0 1 4 13.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 7.8a2 2 0 1 1 2.7 1.9c-.5.2-.7.6-.7 1.1v.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="13.2" r="1" fill="currentColor"/></svg>
+          <span>Questions</span>
+        </button>
+        <button type="button" role="tab" data-tab="games" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9.3 3.5v17M14.7 3.5v17M3.5 9.3h17M3.5 14.7h17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4.6 4.6l3 3M7.6 4.6l-3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+          <span>Games</span>
+          <b id="games-badge" class="tab-badge" hidden></b>
+        </button>
+        <button type="button" role="tab" data-tab="mail" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.8 7.2l8.2 6 8.2-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Mail</span>
+          <b id="mail-badge" class="tab-badge" hidden></b>
+        </button>
+      </nav>
+    </div>
 
     <!-- Floating bits that get moved into today's canvas when used -->
     <div id="add-menu" class="pop" hidden>
@@ -684,14 +793,6 @@
     </div>
   </dialog>
 
-  <!-- Gift boxes: the ones you can fill -->
-  <dialog id="gift-plan" class="sheet">
-    <div class="compose-head">
-      <h2 tabindex="-1" autofocus>🎁 Gift boxes</h2>
-      <button type="button" class="icon-btn small" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    </div>
-    <div id="gp-body"></div>
-  </dialog>
 
   <!-- Gift boxes: filling one -->
   <dialog id="gift-compose" class="sheet">
@@ -732,12 +833,48 @@
     </div>
   </dialog>
 
+  <!-- Boop: a little nudge, sent as a notification to the other person -->
+  <dialog id="boop-dialog" class="sheet">
+    <form id="boop-form">
+      <h2>Boop 👉</h2>
+      <p class="muted">Sends a notification to the other person's phone.</p>
+      <label class="field">Message
+        <input id="boop-text" type="text" maxlength="140" placeholder="Boop!" enterkeyhint="send" autocomplete="off" />
+      </label>
+      <div id="boop-chips" class="chips boop-chips"></div>
+      <div id="boop-new" class="boop-new" hidden>
+        <input id="boop-new-text" type="text" maxlength="140" placeholder="Your own boop…" enterkeyhint="done" autocomplete="off" />
+        <button type="button" id="boop-new-save" class="primary small">Save</button>
+        <button type="button" id="boop-new-cancel" class="ghost small">Cancel</button>
+      </div>
+      <div class="sheet-actions">
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" id="boop-send" class="primary">Send boop</button>
+      </div>
+    </form>
+  </dialog>
+
+
   <!-- Settings: notifications, language, signing out -->
   <dialog id="settings" class="sheet">
     <div class="compose-head">
       <h2 tabindex="-1" autofocus>Settings</h2>
       <button type="button" class="icon-btn small" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
+    <section class="set-section" id="upd">
+      <h3 id="upd-title"></h3>
+      <p id="upd-date" class="muted"></p>
+      <ul id="upd-list" class="upd-list"></ul>
+      <details id="upd-older" hidden>
+        <summary>Earlier updates</summary>
+        <div id="upd-older-list"></div>
+      </details>
+      <div id="upd-admin" class="set-buttons" hidden>
+        <button type="button" id="upd-send" class="small">📣 Send the update notification</button>
+        <small id="upd-sent" class="muted"></small>
+      </div>
+    </section>
     <section class="set-section">
       <h3>Notifications</h3>
       <p id="push-status" class="muted"></p>
@@ -748,10 +885,22 @@
       </div>
       <div id="push-prefs" class="set-list" hidden>
         <p class="muted">Tell me about… (for all your phones)</p>
-        <label class="switch-row"><span><b>New on the board</b><small>At most once every 10 minutes, and not while Duo is open</small></span><input type="checkbox" data-pref="board" /></label>
+        <label class="switch-row"><span><b>New on the board</b><small>Not while Duo is open</small></span><input type="checkbox" data-pref="board" /></label>
+        <label class="pref-row"><span>At most</span>
+          <select data-pref-num="board_every" aria-label="How often board notifications can come">
+            <option value="0">every time</option>
+            <option value="5">once every 5 min</option>
+            <option value="10">once every 10 min</option>
+            <option value="30">once every 30 min</option>
+            <option value="60">once an hour</option>
+            <option value="180">once every 3 hours</option>
+            <option value="720">once every 12 hours</option>
+          </select>
+        </label>
         <label class="switch-row"><span><b>Postcards</b><small>When one arrives in your mailbox</small></span><input type="checkbox" data-pref="mail" /></label>
         <label class="switch-row"><span><b>Games</b><small>Your turn, game over, and Draw &amp; Guess</small></span><input type="checkbox" data-pref="games" /></label>
-        <label class="switch-row"><span><b>Gift boxes</b><small>At 8:00 on the day a box is waiting for you</small></span><input type="checkbox" data-pref="gifts" /></label>
+        <label class="switch-row"><span><b>Gift boxes</b><small>On the day a box is waiting for you</small></span><input type="checkbox" data-pref="gifts" /></label>
+        <label class="pref-row"><span>At (your phone's time)</span><input type="time" data-pref-time="gifts_at" aria-label="Gift box notification time" /></label>
         <label class="switch-row"><span><b>Trips: what's next</b><small>3 h before a flight, 1 h before a train or transport, 30 min before anything else with a time</small></span><input type="checkbox" data-pref="trip_next" /></label>
         <label class="switch-row"><span><b>Trips: arriving soon</b><small>20 min before a flight, train or transport gets in</small></span><input type="checkbox" data-pref="trip_arrive" /></label>
       </div>
@@ -768,12 +917,80 @@
       </select>
     </section>
     <section class="set-section">
+      <h3>Games</h3>
+      <div class="set-list">
+        <label class="switch-row"><span><b>Hard mode</b><small>Draw &amp; Guess doesn't show how many letters the word has. Just for you, on this phone.</small></span><input type="checkbox" id="sk-hard" /></label>
+      </div>
+    </section>
+    <section class="set-section">
+      <h3>AR photos</h3>
+      <div class="set-list">
+        <label class="switch-row"><span><b>Show it on the photo (AR)</b><small>When you scan an AR photo, what's saved on it appears on top of the photo in the camera. Off: it opens full screen instead. Just for you, on this phone.</small></span><input type="checkbox" id="ar-overlay" /></label>
+      </div>
+    </section>
+    <section class="set-section">
       <h3>App language</h3>
       <div class="set-buttons"><button type="button" class="lang-btn small">FR</button></div>
     </section>
     <section class="set-section">
       <div class="set-buttons"><button type="button" class="signout-btn ghost danger-text">Sign out</button></div>
     </section>
+  </dialog>
+
+
+  <!-- AR photos: making one -->
+  <dialog id="ar-make" class="sheet">
+    <form id="arn-form">
+      <div class="compose-head">
+        <h2 tabindex="-1" autofocus>New AR photo</h2>
+        <button type="button" class="icon-btn small" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div id="arn-photo" class="arn-photo"></div>
+      <button type="button" id="arn-pick">📷 Choose the photo</button>
+      <p class="muted small-note">The photo you'll scan later. Photos with lots of detail work best (people, places, patterns), plain ones (sky, a white wall) don't.</p>
+      <h3 class="arn-h">What it shows</h3>
+      <div id="arn-preview" class="gc-preview" hidden></div>
+      <div id="arn-kinds" class="gc-kinds">
+        <button type="button" data-ak="photo">📷 Photo</button>
+        <button type="button" data-ak="draw">🖍️ Draw on it</button>
+        <button type="button" data-ak="gif">🎞️ GIF</button>
+        <button type="button" data-ak="audio">🎙️ Voice</button>
+        <button type="button" data-ak="video">🎥 Video</button>
+        <button type="button" data-ak="link">🔗 Link</button>
+      </div>
+      <button type="button" id="arn-remove" class="ghost small danger-text" hidden>Remove it</button>
+      <label id="arn-link-field" class="field" hidden>Link
+        <input id="arn-link" type="url" inputmode="url" maxlength="2000" placeholder="https://…" autocomplete="off" />
+      </label>
+      <label class="field">Note
+        <textarea id="arn-note" rows="2" maxlength="500"></textarea>
+      </label>
+      <label class="check-field"><input type="checkbox" id="arn-hidden" /> Hide it until they find it by scanning the photo</label>
+      <p id="arn-progress" class="muted center" hidden></p>
+      <div class="sheet-actions">
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" id="arn-save" class="primary" disabled>Save ✨</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- AR photos: the camera -->
+  <dialog id="ar-camera">
+    <div id="arc-stage"></div>
+    <button type="button" id="arc-close" class="icon-btn ar-close" aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <p id="arc-hint" class="arc-hint" hidden></p>
+    <button type="button" id="arc-open" class="primary arc-open" hidden>Open it full screen</button>
+  </dialog>
+
+  <!-- AR photos: looking at one -->
+  <dialog id="ar-view">
+    <button type="button" id="arv-close" class="icon-btn ar-close" aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="gv-body">
+      <div id="arv-content"></div>
+      <p id="arv-meta"></p>
+      <button type="button" id="arv-delete" class="ghost small arv-delete" hidden>Delete this AR photo</button>
+    </div>
   </dialog>
 
   <!-- Full-size photo viewer -->

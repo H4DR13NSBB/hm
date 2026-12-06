@@ -5,12 +5,15 @@ import { createTrips } from "./trips.js";
 import { createMail } from "./mail.js";
 import { createQuestions } from "./questions.js";
 import { createGames } from "./games.js";
+import { UPDATES, ADMIN_NAME } from "./changelog.js";
 import { createSketch } from "./sketch.js";
 import { paint, renderPNG } from "./drawing.js";
 import { createRecorder, pickFile, togglePlay, wirePlayer, fmtDuration, stopAll } from "./media.js";
 import { createGifts } from "./gifts.js";
 import { createWords } from "./words.js";
 import { createPush } from "./push.js";
+import { createPixel } from "./pixel.js";
+import { createAR, drawingPNG } from "./ar.js";
 import { tr, locale, lang, setLang, translatePage } from "./i18n.js";
 
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = config;
@@ -267,6 +270,7 @@ function formatLeft(ms) {
 // State
 // ---------------------------------------------------------------------------
 let me = null;                    // { id }
+let openSettingsOnStart = false; // opened from an update notification
 let memberList = [];              // [{ user_id, display_name }], sorted by name
 const colorOf = new Map();        // user id -> CSS colour var
 let channel = null;
@@ -349,11 +353,16 @@ async function handleSession(session) {
   games.start();
   words.start();
   push.start();
+  if (openSettingsOnStart) {
+    openSettingsOnStart = false;
+    $("settings-btn").click();
+  }
 }
 
 function teardown() {
   stopAll();
   gifts.stop();
+  ar.stop();
   lists.stop();
   trips.stop();
   mail.stop();
@@ -823,7 +832,15 @@ $("file-input").addEventListener("change", async (e) => {
   if (!file || !pos) return;
   if (file.type && !file.type.startsWith("image/")) return toast(tr("Please pick an image."));
 
-  // Placeholder while we resize + upload
+  let photo;
+  try {
+    photo = await editPhoto(await compressImage(file), tr("Post"));
+  } catch (err) {
+    return toast(tr("Couldn't add the photo: ") + friendly(err));
+  }
+  if (!photo) return; // cancelled on the drawing pad
+
+  // Placeholder while we upload
   const s = sections.get(today);
   const ph = document.createElement("div");
   ph.className = "item photo uploading";
@@ -836,7 +853,7 @@ $("file-input").addEventListener("change", async (e) => {
 
   let path = null;
   try {
-    const { blob, aspect } = await compressImage(file);
+    const { blob, aspect } = photo;
     const w = aspect >= 1 ? PHOTO_W_LANDSCAPE : PHOTO_W_PORTRAIT;
     const h = w / aspect;
     const x = clamp(pos.x - w / 2, EDGE, W - w - EDGE);
@@ -908,10 +925,17 @@ let strokes = [];            // [{ color, size, pts: [[x, y], ...] }]
 let stroke = null;           // the one being drawn
 let drawDone = null;         // (strokes) => void, what Save does
 let drawColor = null, drawSize = 14;
+let customColor = null;      // the last colour picked from the full picker
+let drawBg = null;           // { url, aspect } when drawing on top of a photo
+let drawCancel = null;       // () => void, if the pad is closed without saving
 
-function openDraw(onSave, { prompt = "", saveLabel = tr("Add") } = {}) {
+function openDraw(onSave, { prompt = "", saveLabel = tr("Add"), background = null, onCancel = null } = {}) {
   drawDone = onSave;
+  drawCancel = onCancel;
+  drawBg = background;
   strokes = [];
+  pad.classList.toggle("photo-bg", !!background);
+  pad.style.backgroundImage = background ? `url("${background.url}")` : "";
   $("draw-prompt").textContent = prompt;
   $("draw-prompt").hidden = !prompt;
   $("draw-save").textContent = saveLabel;
@@ -926,14 +950,39 @@ function openDraw(onSave, { prompt = "", saveLabel = tr("Add") } = {}) {
     b.setAttribute("aria-label", c);
     b.style.setProperty("--sw", c);
     return b;
-  }));
+  }), customSwatch());
   markDrawTools();
   $("draw").showModal();
   sizePad();
 }
 
+/** The rainbow swatch at the end: any colour, from the device's colour picker. */
+function customSwatch() {
+  const label = document.createElement("label");
+  label.className = "custom-color";
+  const input = document.createElement("input");
+  input.type = "color";
+  input.value = customColor || "#7b2ff7";
+  input.setAttribute("aria-label", tr("Any colour"));
+  const use = (c) => {
+    customColor = drawColor = c;
+    markDrawTools();
+  };
+  // tapping it brings back the last custom colour straight away, and opens the picker
+  input.addEventListener("click", () => { if (customColor) use(customColor); });
+  input.addEventListener("input", () => use(input.value));
+  label.append(input);
+  return label;
+}
+
 function markDrawTools() {
-  for (const b of $("draw-colors").children) b.setAttribute("aria-checked", String(b.dataset.color === drawColor));
+  const custom = $("draw-colors").querySelector(".custom-color");
+  if (custom) {
+    custom.style.setProperty("--sw", customColor || "transparent");
+    custom.classList.toggle("has-color", !!customColor);
+    custom.setAttribute("aria-checked", String(!!customColor && drawColor === customColor));
+  }
+  for (const b of $("draw-colors").querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.color === drawColor));
   for (const b of $("draw").querySelectorAll("[data-size]")) {
     b.setAttribute("role", "radio");
     b.setAttribute("aria-checked", String(Number(b.dataset.size) === drawSize));
@@ -942,6 +991,13 @@ function markDrawTools() {
 
 function sizePad() {
   const dpr = Math.min(devicePixelRatio || 1, 3);
+  pad.style.width = pad.style.height = "";
+  if (drawBg) {
+    // the pad takes the photo's shape, as big as fits
+    const w = Math.min(pad.clientWidth, innerHeight * 0.6 * drawBg.aspect);
+    pad.style.width = `${w}px`;
+    pad.style.height = `${w / drawBg.aspect}px`;
+  }
   pad.width = Math.round(pad.clientWidth * dpr);
   pad.height = Math.round(pad.clientHeight * dpr);
   repaintPad();
@@ -986,10 +1042,57 @@ $("draw").addEventListener("click", (e) => {
 });
 
 $("draw-save").addEventListener("click", () => {
-  const done = drawDone, list = strokes;
+  const done = drawDone, list = strokes, photo = !!drawBg;
+  drawDone = null; // saved, so closing isn't a cancel
   $("draw").close();
-  if (list.length && done) done(list);
+  if (done && (list.length || photo)) done(list); // a photo can go as it is
 });
+$("draw").addEventListener("close", () => {
+  const cancel = drawDone ? drawCancel : null;
+  drawDone = drawCancel = drawBg = null;
+  pad.classList.remove("photo-bg");
+  pad.style.backgroundImage = pad.style.width = pad.style.height = "";
+  cancel?.();
+});
+
+/**
+ * Opens a photo ({ blob, aspect }) on the drawing pad to doodle on.
+ * Resolves to the photo with the drawing burnt in (as it was if nothing was
+ * drawn), or null if the pad was cancelled.
+ */
+function editPhoto(photo, saveLabel) {
+  const url = URL.createObjectURL(photo.blob);
+  return new Promise((resolve) => openDraw(async (list) => {
+    if (!list.length) return resolve(photo);
+    try {
+      const img = await new Promise((ok, fail) => {
+        const i = new Image();
+        i.onload = () => ok(i);
+        i.onerror = fail;
+        i.src = url;
+      });
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      paint(ctx, c.width, 0, 0, list);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", PHOTO_QUALITY));
+      if (!blob) throw new Error("toBlob");
+      resolve({ ...photo, blob });
+    } catch {
+      toast(tr("Couldn't add the drawing, so the photo goes as it is."));
+      resolve(photo);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }, {
+    saveLabel,
+    prompt: tr("Draw on it if you like ✏️"),
+    background: { url, aspect: photo.aspect },
+    onCancel: () => { URL.revokeObjectURL(url); resolve(null); },
+  }));
+}
 
 /**
  * Puts a drawing on today's board as a transparent PNG.
@@ -1434,13 +1537,15 @@ window.addEventListener("online", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Tabs: Board / Lists / Trips / Questions / Games / Mail
+// Tabs: Board / Lists / Trips / Questions / Games / Mail, plus the apps from
+// the dock drawer (Gifts, Pixel, AR photos), which are panes like the tabs
 // ---------------------------------------------------------------------------
 const TABS = ["board", "lists", "trips", "questions", "games", "mail"];
+const APP_PANES = ["gifts", "pixel", "ar"];
 
 function showTab(name) {
-  if (!TABS.includes(name)) name = "board";
-  for (const t of TABS) $(`pane-${t}`).hidden = t !== name;
+  if (!TABS.includes(name) && !APP_PANES.includes(name)) name = "board";
+  for (const t of [...TABS, ...APP_PANES]) $(`pane-${t}`).hidden = t !== name;
   for (const b of $("tabbar").querySelectorAll("[data-tab]")) {
     b.setAttribute("aria-selected", String(b.dataset.tab === name));
   }
@@ -1448,12 +1553,67 @@ function showTab(name) {
   closeAddMenu();
   if (name === "trips") trips?.onShow();
   if (name === "mail") mail?.onShow();
-  try { localStorage.setItem("duo-tab", name); } catch {}
+  // drawer apps load their data when opened, so a reload goes back to a real tab
+  if (TABS.includes(name)) try { localStorage.setItem("duo-tab", name); } catch {}
 }
 $("tabbar").addEventListener("click", (e) => {
   const tab = e.target.closest("[data-tab]")?.dataset.tab;
   if (tab) showTab(tab);
 });
+// ---------------------------------------------------------------------------
+// Dock drawer: swipe up on the tab bar (or tap the handle) for more apps,
+// swipe down / tap outside to close it
+// ---------------------------------------------------------------------------
+function setDrawer(open) {
+  $("dock").classList.toggle("open", open);
+  $("dock-handle").setAttribute("aria-expanded", String(open));
+  $("dock-drawer").setAttribute("aria-hidden", String(!open));
+  for (const b of $("app-grid").querySelectorAll("button")) b.tabIndex = open ? 0 : -1;
+}
+const drawerOpen = () => $("dock").classList.contains("open");
+$("dock-handle").addEventListener("click", () => setDrawer(!drawerOpen()));
+{
+  let startY = null, swiped = false;
+  $("dock").addEventListener("touchstart", (e) => {
+    startY = e.touches[0].clientY;
+    swiped = false;
+  }, { passive: true });
+  $("dock").addEventListener("touchmove", (e) => {
+    if (startY === null) return;
+    const dy = e.touches[0].clientY - startY;
+    if (dy < -25 && !drawerOpen()) { setDrawer(true); swiped = true; startY = null; }
+    else if (dy > 25 && drawerOpen()) { setDrawer(false); swiped = true; startY = null; }
+  }, { passive: true });
+  $("dock").addEventListener("touchend", () => { startY = null; });
+  // a swipe that started on a tab shouldn't also switch to that tab
+  $("dock").addEventListener("click", (e) => {
+    if (swiped) { e.stopPropagation(); e.preventDefault(); swiped = false; }
+  }, true);
+}
+document.addEventListener("pointerdown", (e) => {
+  if (drawerOpen() && !$("dock").contains(e.target)) setDrawer(false);
+});
+$("tabbar").addEventListener("click", () => setDrawer(false));
+$("app-grid").addEventListener("click", (e) => {
+  const what = e.target.closest("[data-open]")?.dataset.open;
+  if (!what) return;
+  setDrawer(false);
+  if (what === "gifts") $("gift-btn").click();
+  else if (what === "pixel") pixel.open();
+  else if (what === "scan") ar.scan();
+  else if (what === "ar") ar.openList();
+});
+
+// Apps from the drawer open as panes, like the tabs: the modules call this
+// with their pane's name ("gifts", "pixel", "ar")
+window.openAppPage = (name) => {
+  setDrawer(false);
+  showTab(name);
+  const scroller = $(`pane-${name}`).querySelector(".pane-scroll");
+  if (scroller) scroller.scrollTop = 0;
+};
+window.appPageOpen = (name) => !$(`pane-${name}`).hidden;
+
 const lists = createLists({ sb, getMe: () => me, colorOf, toast, openEditor });
 // Google Maps short links -> full URL (a browser can't follow the redirect itself)
 async function resolveMapsLink(url) {
@@ -1469,6 +1629,7 @@ const sketch = createSketch({
   onChange: () => games.render(),
 });
 const games = createGames({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, sketch });
+const pixel = createPixel({ toast });
 const words = createWords({ sb, getMe: () => me, getToday: () => today, toast, pinNote });
 const mail = createMail({ sb, getMe: () => me, getMembers: () => memberList, toast, photos, compressImage });
 const push = createPush({
@@ -1478,7 +1639,191 @@ const push = createPush({
 });
 $("settings-btn").addEventListener("click", () => {
   push.render();
+  renderUpdates();
   $("settings").showModal();
+});
+
+// What's new (changelog.js), at the top of Settings. The latest update shows
+// everything from the week before it too (so a small push doesn't hide the
+// rest), and Hadrien can send that list to the other phone as a notification.
+const latest = UPDATES[0];
+const WEEK_MS = 7 * 86400_000;
+const recent = latest ? UPDATES.filter((u) => Date.parse(latest.date) - Date.parse(u.date) < WEEK_MS) : [];
+const weekOf = (l) => recent.flatMap((u) => u[l] || u.en);
+const sentKey = () => `duo-update-sent-${me?.id}`;
+function updateBlock(u, heading) {
+  const frag = document.createDocumentFragment();
+  if (heading) {
+    const h = document.createElement("h4");
+    h.textContent = tr("Update {v}", { v: u.v }) + " · " + fmtUpdateDate(u.date);
+    frag.append(h);
+  }
+  const ul = document.createElement("ul");
+  ul.className = "upd-list";
+  ul.append(...(u[lang] || u.en).map((c) => Object.assign(document.createElement("li"), { textContent: c })));
+  frag.append(ul);
+  return frag;
+}
+const fmtUpdateDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
+function renderUpdates() {
+  $("upd").hidden = !latest;
+  if (!latest) return;
+  $("upd-title").textContent = tr("Update {v}", { v: latest.v });
+  $("upd-date").textContent = fmtUpdateDate(latest.date);
+  $("upd-list").replaceChildren(updateBlock({ en: weekOf("en"), fr: weekOf("fr") }));
+  const older = UPDATES.slice(recent.length);
+  $("upd-older").hidden = !older.length;
+  $("upd-older-list").replaceChildren(...older.map((u) => updateBlock(u, true)));
+  const isAdmin = memberList.find((m) => m.user_id === me?.id)?.display_name === ADMIN_NAME;
+  $("upd-admin").hidden = !isAdmin || !useR2;
+  let sent = null;
+  try { sent = localStorage.getItem(sentKey()); } catch {}
+  $("upd-sent").textContent = sent === String(latest.v) ? tr("Sent ✓") : "";
+}
+$("upd-send").addEventListener("click", async () => {
+  if (!confirm(tr("Send “Update {v}” to the other phone?", { v: latest.v }))) return;
+  $("upd-send").disabled = true;
+  try {
+    const { sent } = await r2("POST", "/push/update", JSON.stringify({ v: latest.v, en: weekOf("en"), fr: weekOf("fr") }),
+      { "Content-Type": "application/json" });
+    if (sent) {
+      try { localStorage.setItem(sentKey(), String(latest.v)); } catch {}
+      $("upd-sent").textContent = tr("Sent ✓");
+      toast(tr("Update notification sent 📣"));
+    } else {
+      toast(tr("They haven't turned on notifications yet, so it didn't go anywhere."));
+    }
+  } catch (err) {
+    toast(tr("Couldn't send it: ") + (err.message ?? err));
+  } finally {
+    $("upd-send").disabled = false;
+  }
+});
+// Boop (top bar): a notification with a little message for the other person.
+// The last message you sent is remembered on this phone.
+let boopBusy = false;
+$("boop-btn").addEventListener("click", () => {
+  let last = "";
+  try { last = localStorage.getItem("duo-boop") ?? ""; } catch {}
+  $("boop-text").value = last;
+  boopEditing = false;
+  closeBoopNew();
+  renderBoopChips();
+  $("boop-dialog").showModal();
+  $("boop-text").select();
+});
+// Quick picks: your own (saved on this phone) come first, then the built-in ones.
+// "Edit" lets you change or remove your own.
+const BOOP_DEFAULTS = ["Thinking of you 💭", "Miss you 🥺", "Call me? 📞", "Love you ❤️", "Look at Duo 👀"];
+let boopPrompts = [];
+try { boopPrompts = JSON.parse(localStorage.getItem("duo-boop-prompts") ?? "[]").filter((t) => typeof t === "string"); } catch {}
+let boopEditing = false;
+let boopEditIndex = -1; // which of your own is open in the box below, or -1 for a new one
+
+function saveBoopPrompts() {
+  try { localStorage.setItem("duo-boop-prompts", JSON.stringify(boopPrompts)); } catch {}
+}
+function boopChip(label, act, cls = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `chip ${cls}`.trim();
+  b.dataset.act = act;
+  b.textContent = label;
+  return b;
+}
+function renderBoopChips() {
+  const box = $("boop-chips");
+  box.replaceChildren();
+  boopPrompts.forEach((text, i) => {
+    const chip = boopChip(text, "use", boopEditing ? "custom editing" : "custom");
+    chip.dataset.i = i;
+    if (boopEditing) {
+      const x = document.createElement("span");
+      x.className = "chip-x";
+      x.dataset.act = "remove";
+      x.setAttribute("aria-label", tr("Remove"));
+      x.textContent = "×";
+      chip.append(x);
+    }
+    box.append(chip);
+  });
+  if (!boopEditing) for (const text of BOOP_DEFAULTS) box.append(boopChip(tr(text), "use"));
+  box.append(boopChip(tr("+ Add"), "add", "new"));
+  if (boopPrompts.length) box.append(boopChip(boopEditing ? tr("✓ Done") : tr("✎ Edit"), "edit", "new"));
+}
+function openBoopNew(i = -1) {
+  boopEditIndex = i;
+  $("boop-new-text").value = i >= 0 ? boopPrompts[i] : "";
+  $("boop-new").hidden = false;
+  $("boop-new-text").focus();
+}
+function closeBoopNew() {
+  $("boop-new").hidden = true;
+  boopEditIndex = -1;
+}
+function saveBoopNew() {
+  const text = $("boop-new-text").value.trim().slice(0, 140);
+  if (!text) return closeBoopNew();
+  if (boopEditIndex >= 0) boopPrompts[boopEditIndex] = text;
+  else if (!boopPrompts.includes(text)) boopPrompts.unshift(text);
+  saveBoopPrompts();
+  closeBoopNew();
+  renderBoopChips();
+}
+
+$("boop-chips").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const chip = el.closest(".chip");
+  const i = Number(chip?.dataset.i ?? -1);
+  switch (el.dataset.act) {
+    case "use":
+      if (boopEditing) return openBoopNew(i); // in edit mode, tapping one of yours changes it
+      $("boop-text").value = chip.firstChild.textContent;
+      $("boop-text").focus();
+      break;
+    case "remove":
+      boopPrompts.splice(i, 1);
+      saveBoopPrompts();
+      if (!boopPrompts.length) boopEditing = false;
+      closeBoopNew();
+      renderBoopChips();
+      break;
+    case "add":
+      openBoopNew();
+      break;
+    case "edit":
+      boopEditing = !boopEditing;
+      closeBoopNew();
+      renderBoopChips();
+      break;
+  }
+});
+$("boop-new-save").addEventListener("click", saveBoopNew);
+$("boop-new-cancel").addEventListener("click", closeBoopNew);
+$("boop-new-text").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); saveBoopNew(); } // don't send the boop
+});
+$("boop-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (boopBusy) return;
+  if (!useR2) return toast(tr("Boops need notifications set up (see the README)."));
+  const text = $("boop-text").value.trim().slice(0, 140);
+  boopBusy = $("boop-send").disabled = true;
+  try {
+    const { sent } = await r2("POST", "/push/boop", JSON.stringify({ text }), { "Content-Type": "application/json" });
+    try { localStorage.setItem("duo-boop", text); } catch {}
+    $("boop-dialog").close();
+    const btn = $("boop-btn");
+    btn.classList.remove("booped");
+    void btn.offsetWidth; // restart the animation
+    btn.classList.add("booped");
+    toast(sent ? tr("Booped! 👉") : tr("They haven't turned on notifications yet, so the boop didn't go anywhere."));
+  } catch (err) {
+    toast(tr("Couldn't send the boop: ") + (err.message ?? err));
+  } finally {
+    boopBusy = $("boop-send").disabled = false;
+  }
 });
 const recorder = createRecorder();
 // What a gift box can hold. Each resolves to the thing picked, or null.
@@ -1488,8 +1833,9 @@ const giftPickers = {
     const file = await pickFile("image/*");
     if (!file) return null;
     if (file.type && !file.type.startsWith("image/")) throw new Error(tr("Please pick an image."));
-    const { blob, aspect } = await compressImage(file);
-    return { kind: "photo", blob, aspect, ext: "jpg", type: "image/jpeg" };
+    const photo = await editPhoto(await compressImage(file), tr("Use"));
+    if (!photo) return null;
+    return { kind: "photo", blob: photo.blob, aspect: photo.aspect, ext: "jpg", type: "image/jpeg" };
   },
   drawing() {
     return new Promise((resolve) => openDraw(async (list) => {
@@ -1509,17 +1855,41 @@ const gifts = createGifts({
   onShelvesChanged: (days) => days.forEach(scheduleFit),
 });
 
+// AR photos (ar.js): same pickers as gift boxes, plus drawing right on the photo
+const ar = createAR({
+  sb, getMe: () => me, getMembers: () => memberList, toast, photos, compressImage, friendly,
+  pick: {
+    ...giftPickers,
+    drawingOn(target) {
+      return new Promise((resolve) => openDraw(async (list) => {
+        if (!list.length) return resolve(null);
+        const blob = await drawingPNG(list, target.aspect, paint);
+        resolve(blob ? { kind: "photo", blob, aspect: target.aspect, ext: "png", type: "image/png" } : null);
+      }, {
+        saveLabel: tr("Use"),
+        prompt: tr("Draw on the photo ✏️ It shows up right here when you scan it."),
+        background: { url: target.url, aspect: target.aspect },
+        onCancel: () => resolve(null),
+      }));
+    },
+  },
+});
+
 let savedTab = "board";
 try { savedTab = localStorage.getItem("duo-tab") ?? "board"; } catch {}
 // Opened from a notification: go to its tab
+// ("settings" opens Settings once signed in, on top of the last tab)
 const linkedTab = new URLSearchParams(location.search).get("tab");
 if (linkedTab) {
-  savedTab = linkedTab;
+  if (linkedTab === "settings") openSettingsOnStart = true;
+  else savedTab = linkedTab;
   history.replaceState(null, "", location.pathname);
 }
 showTab(savedTab);
 navigator.serviceWorker?.addEventListener("message", (e) => {
-  if (e.data?.type === "open-tab") showTab(e.data.tab);
+  if (e.data?.type !== "open-tab") return;
+  if (e.data.tab === "settings") { if (me && !$("settings").open) $("settings-btn").click(); }
+  else showTab(e.data.tab);
 });
 
 // Any "Cancel" button in a form sheet closes its dialog

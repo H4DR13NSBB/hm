@@ -11,6 +11,8 @@
 //   POST   /resolve {url}            -> {url}  expand a Google Maps short link  Bearer token
 //   GET    /gifs?type=gifs|stickers&q=..&offset=..  -> {results, next}  GIPHY search  Bearer token
 //   POST   /push/test                -> {sent}  a test notification to your own phones  Bearer token
+//   POST   /push/boop {text}         -> {sent}  a boop (with your message) to the other person's phones  Bearer token
+//   POST   /push/update {v, en, fr}  -> {sent}  "Duo update v" to the other person's phones (ADMIN_NAME only)  Bearer token
 //
 // Every minute (cron, see wrangler.toml) it also sends the push notifications
 // that Supabase's push_due() says are due.
@@ -24,6 +26,7 @@
 //   SIGNING_KEY       secret  any long random string (signs the view links)
 //   GIPHY_KEY         secret  GIPHY API key, for GIF & sticker search
 //   VAPID_PRIVATE_KEY secret  push private key ("d" of the key pair, base64url)
+//   ADMIN_NAME        var     the member (display name) who may send update notifications
 //   SUPABASE_SECRET_KEY secret  Supabase secret (service role) key, to read what's due
 //   JWT_SECRET        secret  optional: only for projects still on the legacy HS256 JWT secret
 
@@ -76,6 +79,37 @@ export default {
         let sent = 0;
         for (const s of subs) {
           if (await push(env, s, testMessage(lang === "fr" ? "fr" : s.lang), 300)) sent++;
+        }
+        return json({ sent }, 200, cors);
+      }
+
+      if (req.method === "POST" && url.pathname === "/push/boop") {
+        const { text } = await req.json().catch(() => ({}));
+        const others = members(env).filter((m) => m !== user);
+        if (!others.length) return json({ sent: 0 }, 200, cors);
+        const [me] = await supabase(env, "GET", `/members?select=display_name&user_id=eq.${user}`);
+        const subs = await supabase(env, "GET", `/push_subscriptions?select=endpoint,p256dh,auth,lang&user_id=in.(${others.join(",")})`);
+        const body = String(text ?? "").trim().slice(0, 140);
+        const tag = `boop${Date.now()}`; // each boop shows up on its own
+        let sent = 0;
+        for (const s of subs) {
+          if (await push(env, s, boopMessage(s.lang, me?.display_name ?? "", body, tag), 3600)) sent++;
+        }
+        return json({ sent }, 200, cors);
+      }
+
+      if (req.method === "POST" && url.pathname === "/push/update") {
+        const [me] = await supabase(env, "GET", `/members?select=display_name&user_id=eq.${user}`);
+        if (!env.ADMIN_NAME || me?.display_name !== env.ADMIN_NAME) return json({ error: "Only the admin can send updates" }, 403, cors);
+        const { v, en, fr } = await req.json().catch(() => ({}));
+        const n = Number.parseInt(v, 10);
+        if (!(n > 0)) return json({ error: "Bad request" }, 400, cors);
+        const others = members(env).filter((m) => m !== user);
+        if (!others.length) return json({ sent: 0 }, 200, cors);
+        const subs = await supabase(env, "GET", `/push_subscriptions?select=endpoint,p256dh,auth,lang&user_id=in.(${others.join(",")})`);
+        let sent = 0;
+        for (const s of subs) {
+          if (await push(env, s, updateMessage(s.lang, n, s.lang === "fr" ? fr : en), 86400)) sent++;
         }
         return json({ sent }, 200, cors);
       }
@@ -238,6 +272,8 @@ const WORDS = {
     gift: "{from} left you a gift box. Open it on the board.",
     next: "At {time}, in {lead}", arrive: "Arriving at {time}, in about {lead}",
     test: "Notifications work 🎉",
+    boop: "👉 {from} booped you", boopBody: "Boop!",
+    update: "✨ Duo update {v}", updateBody: "Something new in Duo. Have a look!",
   },
   fr: {
     board: "Du nouveau sur le tableau", boardOne: "{from} a ajouté {what}.", boardMany: "{from} a ajouté {n} choses aujourd'hui.",
@@ -252,6 +288,8 @@ const WORDS = {
     gift: "{from} t'a laissé une boîte cadeau. Ouvre-la sur le tableau.",
     next: "À {time}, dans {lead}", arrive: "Arrivée à {time}, dans {lead} environ",
     test: "Les notifications marchent 🎉",
+    boop: "👉 {from} t'a fait boop", boopBody: "Boop !",
+    update: "✨ Mise à jour {v} de Duo", updateBody: "Du nouveau dans Duo. Viens voir !",
   },
 };
 const ICONS = { flight: "✈️", train: "🚆", transport: "🚌", stay: "🏨", activity: "🎟", food: "🍽", place: "📍", other: "📝" };
@@ -285,6 +323,19 @@ function message({ topic, tag, data: d }, lang) {
   }
   return { title, body, tag, tab: TAB[topic] };
 }
+const boopMessage = (lang, from, text, tag) => {
+  const w = WORDS[lang] || WORDS.en;
+  return { title: fill(w.boop, { from: from || "Duo" }), body: text || w.boopBody, tag, tab: "board" };
+};
+/** "Duo update v", with what changed (a list of lines) as the body. Opens Settings. */
+const updateMessage = (lang, v, changes) => {
+  const w = WORDS[lang] || WORDS.en;
+  const lines = Array.isArray(changes) ? changes.filter((c) => typeof c === "string").map((c) => c.trim()).filter(Boolean) : [];
+  let body = lines.map((c) => `• ${c}`).join("
+");
+  if (body.length > 500) body = body.slice(0, 497).trimEnd() + "…";
+  return { title: fill(w.update, { v }), body: body || w.updateBody, tag: `update${v}`, tab: "settings" };
+};
 const testMessage = (lang) => ({ title: "Duo", body: (WORDS[lang] || WORDS.en).test, tag: "test", tab: "board" });
 
 /** Talks to Supabase as the server (the secret key skips the row rules). */
