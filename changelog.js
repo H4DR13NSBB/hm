@@ -10,6 +10,12 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 23,
+    date: "2026-12-06",
+    en: ["Boops now reach iPhones 👉"],
+    fr: ["Les boops arrivent maintenant sur iPhone 👉"],
+  },
+  {
     v: 22,
     date: "2026-12-06",
     en: [

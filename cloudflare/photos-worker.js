@@ -331,8 +331,7 @@ const boopMessage = (lang, from, text, tag) => {
 const updateMessage = (lang, v, changes) => {
   const w = WORDS[lang] || WORDS.en;
   const lines = Array.isArray(changes) ? changes.filter((c) => typeof c === "string").map((c) => c.trim()).filter(Boolean) : [];
-  let body = lines.map((c) => `• ${c}`).join("
-");
+  let body = lines.map((c) => `• ${c}`).join("\n");
   if (body.length > 500) body = body.slice(0, 497).trimEnd() + "…";
   return { title: fill(w.update, { v }), body: body || w.updateBody, tag: `update${v}`, tab: "settings" };
 };
@@ -362,7 +361,7 @@ async function push(env, sub, msg, ttl) {
       "content-type": "application/octet-stream",
       ttl: String(ttl),
       urgency: "high",
-      topic: msg.tag.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32), // a newer push with the same topic replaces one still waiting
+      topic: await pushTopic(msg.tag), // a newer push with the same topic replaces one still waiting
     },
     body,
   });
@@ -372,6 +371,16 @@ async function push(env, sub, msg, ttl) {
     console.log("push service said", res.status, await res.text());
   }
   return res.ok;
+}
+
+/**
+ * The Topic header for a tag: always 32 base64url characters (a hash of the tag).
+ * Apple refuses ("BadWebPushTopic") a topic that isn't valid base64url, such as
+ * one 17 characters long, so tags aren't sent as they are.
+ */
+async function pushTopic(tag) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tag)));
+  return btoa(String.fromCharCode(...hash.slice(0, 24))).replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 async function encrypt(sub, plaintext) {
