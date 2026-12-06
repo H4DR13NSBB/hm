@@ -10,6 +10,12 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 24,
+    date: "2026-12-06",
+    en: ["Gift boxes 🎁 moved from the top bar to the drawer (swipe up on the tab bar). The handle lights up when a box is waiting for you"],
+    fr: ["Les boîtes cadeaux 🎁 passent de la barre du haut au tiroir (glisse vers le haut sur la barre d'onglets). La poignée s'allume quand une boîte t'attend"],
+  },
+  {
     v: 23,
     date: "2026-12-06",
     en: ["Boops now reach iPhones 👉"],

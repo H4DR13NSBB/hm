@@ -293,6 +293,10 @@ h2[tabindex="-1"]:focus { outline: none; }
   color: var(--muted);
 }
 .app-tile:active { transform: none; opacity: .6; }
+.app-tile { position: relative; }
+.app-tile .tab-badge { top: 2px; }
+/* something waiting in a drawer app (a gift box): the handle lights up */
+#dock-handle.has-news span { background: var(--accent); }
 .keyboard-open #dock { display: none; }
 
 /* like native apps: the tab bar steps aside while typing */
@@ -1953,8 +1957,6 @@ input[type="date"], input[type="time"] { min-height: 46px; }
 /* ---------- gift boxes ----------
    One box: lid + body, sized in em so the same box works small (board) and big (opening). */
 .topbar-actions { display: flex; flex: 1 1 0; justify-content: flex-end; align-items: center; gap: 4px; }
-#gift-btn { position: relative; width: 40px; height: 40px; min-height: 0; padding: 0; display: grid; place-items: center; color: var(--muted); border-color: transparent; background: transparent; }
-#gift-btn .tab-badge { top: -4px; left: auto; right: -6px; }
 #boop-btn { flex: none; width: 40px; height: 40px; min-height: 0; display: grid; place-items: center; color: var(--muted); border-color: transparent; background: transparent; }
 #boop-btn.booped svg { animation: boop .5s ease; color: var(--accent); }
 @keyframes boop { 30% { transform: scale(1.35) rotate(-8deg); } 60% { transform: scale(.9); } }

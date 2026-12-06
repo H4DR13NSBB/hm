@@ -1598,7 +1598,7 @@ $("app-grid").addEventListener("click", (e) => {
   const what = e.target.closest("[data-open]")?.dataset.open;
   if (!what) return;
   setDrawer(false);
-  if (what === "gifts") $("gift-btn").click();
+  if (what === "gifts") gifts.open();
   else if (what === "pixel") pixel.open();
   else if (what === "scan") ar.scan();
   else if (what === "ar") ar.openList();

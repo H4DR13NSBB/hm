@@ -49,7 +49,7 @@ duo/
 - Photos are resized automatically on upload (max 1600 px, ~300 KB) and placed at a sensible size.
 - **Voice notes** (up to 3 min) and **videos** (up to 1 min, 30 MB) are recorded in the app, or picked from a file.
   Tap to play; on your own, tap the ▶ (tapping elsewhere selects it). They need the photos Worker (R2).
-- **Gift boxes** (🎁 at the top, `gifts.js`): hide a note plus a photo, drawing, GIF, voice note or video in a box
+- **Gift boxes** (in the dock drawer, `gifts.js`): hide a note plus a photo, drawing, GIF, voice note or video in a box
   for the other person to open. Boxes exist on **1–24 December** (an advent calendar: one each per day, with the
   date on the box), on **birthdays** (only the other person gives one) and on the **anniversary** (one each).
   Fill them whenever you like: a box shows up at the top of its day on the board, and only then. What's inside stays

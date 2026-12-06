@@ -191,6 +191,7 @@ export function createGifts({ sb, getMe, getMembers, colorOf, toast, photos, get
     const n = waitingForMe().length;
     $("gift-badge").hidden = !n;
     $("gift-badge").textContent = n ? String(n) : "";
+    $("dock-handle").classList.toggle("has-news", !!n);
     if (window.appPageOpen("gifts")) renderPlanner();
   }
 
@@ -541,7 +542,6 @@ export function createGifts({ sb, getMe, getMembers, colorOf, toast, photos, get
     viewing = null;
     $("gv-stage").replaceChildren();
   });
-  $("gift-btn").addEventListener("click", openPlanner);
 
   // ---------- lifecycle ----------
   async function start() {
@@ -565,7 +565,8 @@ export function createGifts({ sb, getMe, getMembers, colorOf, toast, photos, get
     loaded = false;
     missing = false;
     $("gift-badge").hidden = true;
+    $("dock-handle").classList.remove("has-news");
   }
 
-  return { start, stop, load, hasShelf: (day) => shelfDays.has(day) };
+  return { start, stop, load, open: openPlanner, hasShelf: (day) => shelfDays.has(day) };
 }
