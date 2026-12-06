@@ -292,7 +292,7 @@ const WORDS = {
     update: "✨ Mise à jour {v} de Duo", updateBody: "Du nouveau dans Duo. Viens voir !",
   },
 };
-const ICONS = { flight: "✈️", train: "🚆", transport: "🚌", stay: "🏨", activity: "🎟", food: "🍽", place: "📍", other: "📝" };
+const ICONS = { flight: "✈️", train: "🚆", transport: "🚌", stay: "🛏️", activity: "🎟", food: "🍽", place: "📍", other: "📝" };
 const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] ?? m));
 const lead = (min) => (min >= 60 ? `${min / 60} h` : `${min} min`);
 

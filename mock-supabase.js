@@ -20,7 +20,7 @@ const TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 // Table name -> storage key, which columns an update may change, and (for the
 // generic tables) which columns an insert accepts + their defaults.
-const ENTRY_COLS = ["day", "time", "kind", "title", "place", "url", "confirmation", "notes", "lat", "lng", "end_time", "tz_shift_min", "duration_min"];
+const ENTRY_COLS = ["day", "time", "kind", "title", "place", "url", "confirmation", "notes", "lat", "lng", "end_time", "tz_shift_min", "duration_min", "ticket", "seat"];
 const EXPENSE_COLS = ["kind", "paid_by", "amount_cents", "currency", "note", "spent_on"];
 const TABLES = {
   items:      { key: "duo-demo-items",      editable: ["x", "y", "w", "size", "body"] },
@@ -73,6 +73,11 @@ const TABLES = {
     fields: ["image_path", "aspect", "mind", "note", "kind", "body", "media_path", "media_aspect", "duration", "hidden"],
     required: ["image_path", "aspect", "mind"],
     defaults: { note: null, kind: null, body: null, media_path: null, media_aspect: null, duration: null, hidden: false, found_at: null },
+  },
+  ideas: {
+    key: "duo-demo-ideas", editable: ["topic", "body", "note", "url", "hearts", "done_at"], by: "created_by",
+    fields: ["topic", "body", "note", "url", "hearts"], required: ["body"],
+    defaults: { topic: "other", note: null, url: null, hearts: [], done_at: null },
   },
   postcards: {
     key: "duo-demo-postcards", editable: [], by: "from_id",
@@ -190,6 +195,20 @@ function seed() {
 
   if (!localStorage.getItem(TABLES.trips.key)) seedTrips(a, b, ago);
   if (!localStorage.getItem(TABLES.postcards.key)) seedPostcards(a, b);
+  if (!localStorage.getItem(TABLES.ideas.key)) {
+    const idea = (id, by, topic, body, hearts, extra = {}) => ({
+      id, topic, body, note: null, url: null, hearts: hearts.map((u) => u.id), done_at: null,
+      created_by: by.id, created_at: ago(5000 - id * 300), ...extra,
+    });
+    save("ideas", [
+      idea(1, a, "date", "Picnic by the lake at sunset", [a, b], { note: "Bring the blanket and that cheese 🧀" }),
+      idea(2, b, "movie", "Past Lives", [b]),
+      idea(3, b, "trip", "Weekend in the mountains, a cabin with a fireplace", [b, a]),
+      idea(4, a, "app", "A shared playlist that changes with the weather", [a]),
+      idea(5, a, "food", "Try making ramen from scratch", [a]),
+      idea(6, b, "date", "Pottery class", [b], { done_at: ago(2000) }),
+    ]);
+  }
   if (!localStorage.getItem(TABLES.gifts.key)) {
     save("gifts", [{ id: 1, day: today(), from_id: b.id, to_id: a.id, occasion: "anniversary", opened_at: null, created_at: ago(600) }]);
     save("gift_contents", [{
@@ -399,7 +418,13 @@ export function createMockClient() {
 
     if (q.table === "members") {
       const b = demoBirthdays();
-      return { data: one(DEMO_USERS.map((u) => ({ user_id: u.id, display_name: u.display_name, birthday: b[u.id] }))), error: null };
+      const tz = store.get("duo-demo-tz", {});
+      // the other demo person lives somewhere else, so the clocks differ
+      const zone = (u, i) => tz[u.id] ?? (i === 0 ? TIMEZONE : TIMEZONE === "America/New_York" ? "Europe/Paris" : "America/New_York");
+      return { data: one(DEMO_USERS.map((u, i) => ({ user_id: u.id, display_name: u.display_name, birthday: b[u.id], timezone: zone(u, i) }))), error: null };
+    }
+    if (q.table === "together") {
+      return { data: one([{ next_at: null, until_at: null, since: new Date().toISOString(), ...store.get("duo-demo-together", {}) }]), error: null };
     }
     if (q.table === "settings") return { data: one([{ timezone: TIMEZONE, anniversary: demoAnniversary() }]), error: null };
     if (!TABLES[q.table]) return fail(`Demo: unknown table ${q.table}`);
@@ -511,6 +536,24 @@ export function createMockClient() {
           .reverse()
           .slice(0, args.n ?? 7);
         return { data: days.map((day) => ({ day })), error: null };
+      }
+      if (name === "set_my_timezone") {
+        store.set("duo-demo-tz", { ...store.get("duo-demo-tz", {}), [me()]: args.tz });
+        return { data: null, error: null };
+      }
+      if (name === "set_visit") {
+        const cur = store.get("duo-demo-together", {});
+        if (args.v_at && args.v_until && args.v_until <= args.v_at) return fail("new row violates check constraint");
+        if (args.v_at && args.v_last && args.v_last >= args.v_at) return fail("new row violates check constraint");
+        const row = {
+          id: true,
+          next_at: args.v_at, until_at: args.v_at ? args.v_until : null, updated_by: me(),
+          last_at: args.v_at ? args.v_last ?? null : null,
+          since: cur.next_at === args.v_at && cur.since ? cur.since : new Date().toISOString(),
+        };
+        store.set("duo-demo-together", row);
+        emit("together", "UPDATE", row);
+        return { data: null, error: null };
       }
       if (name === "mail_in_transit") {
         return { data: rows("postcards").filter((c) => c.to_id === me() && !isDelivered(c)).length, error: null };
@@ -630,6 +673,7 @@ export function createMockClient() {
     /** Wipe all demo data + photos and start fresh (the samples come back). */
     async resetDemo() {
       for (const t of Object.values(TABLES)) localStorage.removeItem(t.key);
+      for (const k of ["duo-demo-together", "duo-demo-tz"]) localStorage.removeItem(k);
       await idb("readwrite", (s) => s.clear());
       location.reload();
     },

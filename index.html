@@ -71,11 +71,21 @@
         <img src="icons/icon-180.png" alt="" width="32" height="32" />
         <div id="legend" class="legend"></div>
       </div>
-      <button type="button" id="boop-btn" class="icon-btn small" aria-label="Boop"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M19 2.5v2.5M21.5 5H19M17.6 2.9l.8.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+      <button type="button" id="boop-btn" class="icon-btn small" aria-label="Boop"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 18s-5.5-3.37-5.5-7.33A3.15 3.15 0 0 1 12 8.76 3.15 3.15 0 0 1 17.5 10.67c0 3.96-5.5 7.33-5.5 7.33z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="bzz" d="M4.2 10.5q-1.2 2.25 0 4.5M1.9 9q-1.9 3.75 0 7.5M19.8 10.5q1.2 2.25 0 4.5M22.1 9q1.9 3.75 0 7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
       <div class="topbar-actions">
-        <button type="button" id="settings-btn" class="icon-btn small" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3.5l1.6 2.2 2.7-.5.6 2.7 2.4 1.3-1.1 2.5 1.1 2.5-2.4 1.3-.6 2.7-2.7-.5L12 20.5l-1.6-2.2-2.7.5-.6-2.7-2.4-1.3 1.1-2.5-1.1-2.5 2.4-1.3.6-2.7 2.7.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></button>
+        <button type="button" id="settings-btn" class="icon-btn small" aria-label="Settings"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></button>
       </div>
     </header>
+
+    <!-- Together bar: both clocks + countdown to the next visit (together.js) -->
+    <button type="button" id="together" class="together" hidden>
+      <span id="tg-left" class="tg-clock"><span class="tg-sky"></span><span class="tg-time"></span></span>
+      <span id="tg-track" class="tg-track">
+        <span class="tg-fill tg-fill-l"></span><span class="tg-fill tg-fill-r"></span>
+        <span id="tg-text" class="tg-text"></span>
+      </span>
+      <span id="tg-right" class="tg-clock"><span class="tg-time"></span><span class="tg-sky"></span></span>
+    </button>
 
     <div id="demo-banner" hidden>
       Demo mode: data stays in this browser.
@@ -433,6 +443,26 @@
       </div>
     </div>
 
+    <!-- Drawer app: Idea box (ideas.js) -->
+    <div id="pane-ideas" class="pane" role="tabpanel" hidden>
+      <div class="pane-scroll">
+        <div class="pane-title">
+          <h2>Idea box</h2>
+          <button type="button" id="idea-add" class="primary small">+ Idea</button>
+        </div>
+        <p class="muted small-note">Drop in ideas for later, heart the ones you like. When you both do, they float to the top.</p>
+        <div id="idea-chips" class="chips idea-chips"></div>
+        <button type="button" id="idea-pick" class="idea-pick">🎲 Pick one for us</button>
+        <p id="ideas-missing" class="muted center" hidden>The idea box needs the latest <b>supabase/schema.sql</b>. Run it once in Supabase.</p>
+        <p id="ideas-empty" class="muted center" hidden></p>
+        <div id="idea-grid" class="idea-grid"></div>
+        <div id="ideas-done" class="ideas-done" hidden>
+          <button type="button" id="ideas-done-toggle" class="ghost small"></button>
+          <div id="idea-done-grid" class="idea-grid" hidden></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Dock: the tab bar, with a drawer of more apps above it (swipe up / down) -->
     <div id="dock">
       <button type="button" id="dock-handle" aria-label="More apps" aria-expanded="false"><span></span></button>
@@ -443,6 +473,7 @@
             <button type="button" class="app-tile" data-open="ar" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 15.5l4.5-4 3.5 3 3-2.5 6 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 2l.6 1.4L20 4l-1.4.6L18 6l-.6-1.4L16 4l1.4-.6z" fill="currentColor"/></svg><span>AR photo</span></button>
             <button type="button" class="app-tile" data-open="gifts" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="8" width="17" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 12v7.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V12M12 8v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 8c-1.2-2.8-4.6-4.2-5.6-2.4C5.6 7 8.6 8 12 8zm0 0c1.2-2.8 4.6-4.2 5.6-2.4C18.4 7 15.4 8 12 8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Gifts</span><b id="gift-badge" class="tab-badge" hidden></b></button>
             <button type="button" class="app-tile" data-open="pixel" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7" y="7" width="3.5" height="3.5" fill="currentColor"/><rect x="13.5" y="7" width="3.5" height="3.5" fill="currentColor" opacity=".45"/><rect x="10.25" y="10.25" width="3.5" height="3.5" fill="currentColor" opacity=".7"/><rect x="7" y="13.5" width="3.5" height="3.5" fill="currentColor" opacity=".45"/><rect x="13.5" y="13.5" width="3.5" height="3.5" fill="currentColor"/></svg><span>Pixel</span></button>
+            <button type="button" class="app-tile" data-open="ideas" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 17.5h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.4.3.6.8.6 1.3v.9h6v-.9c0-.5.2-1 .6-1.3A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7v3.5M10.5 9.5L12 11l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ideas</span></button>
           </div>
         </div>
       </div>
@@ -611,6 +642,29 @@
   </dialog>
 
   <!-- Trip: create / edit -->
+  <!-- Next visit (together.js) -->
+  <dialog id="visit-dialog" class="sheet">
+    <form id="visit-form">
+      <h2>Next visit</h2>
+      <label class="field">When you see each other
+        <input name="vat" type="datetime-local" />
+      </label>
+      <label class="field">Until (optional)
+        <input name="vuntil" type="datetime-local" />
+      </label>
+      <label class="field">Last time together (optional)
+        <input name="vlast" type="datetime-local" />
+      </label>
+      <p class="muted small-print">The bar fills in from your last visit, or from today if you leave it empty.</p>
+      <div class="sheet-actions">
+        <button type="button" id="visit-clear" class="ghost danger-text">Clear</button>
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="trip-dialog" class="sheet">
     <form id="trip-form">
       <h2 id="trip-dialog-title">New trip</h2>
@@ -677,6 +731,18 @@
       </div>
       <label class="field">Link <input name="eurl" type="url" inputmode="url" maxlength="2000" placeholder="https://…" /></label>
       <label class="field">Booking ref <input name="econf" type="text" maxlength="120" placeholder="Confirmation number" /></label>
+      <fieldset class="field ticket-field">
+        <legend>Ticket</legend>
+        <label class="ticket-opt need"><input type="checkbox" name="eticket" value="need" /> Need ticket</label>
+        <label class="ticket-opt got"><input type="checkbox" name="eticket" value="got" /> Got ticket</label>
+        <label class="ticket-opt none"><input type="checkbox" name="eticket" value="none" /> No ticket needed</label>
+      </fieldset>
+      <fieldset id="entry-seat" class="field ticket-field" hidden>
+        <legend>Seat reservation</legend>
+        <label class="ticket-opt need"><input type="checkbox" name="eseat" value="need" /> Seat booking needed</label>
+        <label class="ticket-opt got"><input type="checkbox" name="eseat" value="got" /> Seat booked</label>
+        <label class="ticket-opt none"><input type="checkbox" name="eseat" value="none" /> No seat booking needed</label>
+      </fieldset>
       <label class="field">Notes <textarea name="enotes" rows="3" maxlength="4000"></textarea></label>
       <div class="sheet-actions">
         <button type="button" id="entry-delete" class="ghost danger-text">Delete</button>
@@ -854,6 +920,44 @@
     </form>
   </dialog>
 
+
+  <!-- Idea box: add / edit an idea -->
+  <dialog id="idea-dialog" class="sheet">
+    <form id="idea-form">
+      <h2 id="idea-title">New idea 💡</h2>
+      <div id="idea-topics" class="chips idea-topics"></div>
+      <label class="field">Idea
+        <input id="idea-body" type="text" maxlength="200" placeholder="Picnic at the lake, Kuni's for sushi, ..." autocomplete="off" enterkeyhint="done" />
+      </label>
+      <label class="field">Details (optional)
+        <textarea id="idea-note" rows="2" maxlength="1000" placeholder="Why, when, what to bring…"></textarea>
+      </label>
+      <label class="field">Link (optional)
+        <input id="idea-url" type="url" inputmode="url" maxlength="500" placeholder="https://…" autocomplete="off" />
+      </label>
+      <small id="idea-by" class="muted" hidden></small>
+      <div class="sheet-actions">
+        <button type="button" id="idea-delete" class="ghost danger-text" aria-label="Delete">🗑</button>
+        <button type="button" id="idea-done" hidden>✓ We did it</button>
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Idea box: 🎲 pick one -->
+  <dialog id="idea-pick-dialog" class="sheet idea-pick-sheet">
+    <form method="dialog">
+      <h2>How about…</h2>
+      <div id="idea-drawn" class="idea-drawn"></div>
+      <div class="sheet-actions">
+        <button type="button" id="idea-again">🎲 Another</button>
+        <span class="spacer"></span>
+        <button type="button" id="idea-lets-go" class="primary">Let's do it 🎉</button>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Settings: notifications, language, signing out -->
   <dialog id="settings" class="sheet">

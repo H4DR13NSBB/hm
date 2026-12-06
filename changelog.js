@@ -10,6 +10,20 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 25,
+    date: "2026-12-06",
+    en: [
+      "Idea box 💡 in the drawer: drop ideas for later (dates, movies, trips…), heart the ones you like, and pick one at random",
+      "New bar under the top bar: both your local times and a countdown to your next visit",
+      "Trips: mark each item Need ticket, Got ticket or No ticket needed, and for trains the seat reservation too. The card's right edge turns red, orange or green",
+    ],
+    fr: [
+      "Boîte à idées 💡 dans le tiroir : garde des idées pour plus tard (sorties, films, voyages…), mets un cœur à celles qui te plaisent et tires-en une au hasard",
+      "Nouvelle barre sous la barre du haut : vos deux heures locales et un compte à rebours jusqu'à votre prochaine visite",
+      "Voyages : indique pour chaque élément Billet à prendre, Billet pris ou Pas besoin de billet, et pour les trains la réservation de place aussi. Le bord droit de la carte devient rouge, orange ou vert",
+    ],
+  },
+  {
     v: 24,
     date: "2026-12-06",
     en: ["Gift boxes 🎁 moved from the top bar to the drawer (swipe up on the tab bar). The handle lights up when a box is waiting for you"],

@@ -13,7 +13,9 @@ import { createGifts } from "./gifts.js";
 import { createWords } from "./words.js";
 import { createPush } from "./push.js";
 import { createPixel } from "./pixel.js";
+import { createIdeas } from "./ideas.js";
 import { createAR, drawingPNG } from "./ar.js";
+import { createTogether } from "./together.js";
 import { tr, locale, lang, setLang, translatePage } from "./i18n.js";
 
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = config;
@@ -353,6 +355,7 @@ async function handleSession(session) {
   games.start();
   words.start();
   push.start();
+  together.start();
   if (openSettingsOnStart) {
     openSettingsOnStart = false;
     $("settings-btn").click();
@@ -363,6 +366,7 @@ function teardown() {
   stopAll();
   gifts.stop();
   ar.stop();
+  ideas.stop();
   lists.stop();
   trips.stop();
   mail.stop();
@@ -370,6 +374,7 @@ function teardown() {
   games.stop();
   words.stop();
   push.stop();
+  together.stop();
   if ($("settings").open) $("settings").close();
   if (channel) sb.removeChannel(channel);
   channel = null;
@@ -1518,8 +1523,10 @@ document.addEventListener("visibilitychange", () => {
   const s = sections.get(today);
   if (s) updateSectionState(s);
   resync();
+  together.load();
   gifts.load();
   lists.load();
+  ideas.load();
   trips.load();
   mail.load();
   questions.load();
@@ -1541,7 +1548,7 @@ window.addEventListener("online", () => {
 // the dock drawer (Gifts, Pixel, AR photos), which are panes like the tabs
 // ---------------------------------------------------------------------------
 const TABS = ["board", "lists", "trips", "questions", "games", "mail"];
-const APP_PANES = ["gifts", "pixel", "ar"];
+const APP_PANES = ["gifts", "pixel", "ar", "ideas"];
 
 function showTab(name) {
   if (!TABS.includes(name) && !APP_PANES.includes(name)) name = "board";
@@ -1602,6 +1609,7 @@ $("app-grid").addEventListener("click", (e) => {
   else if (what === "pixel") pixel.open();
   else if (what === "scan") ar.scan();
   else if (what === "ar") ar.openList();
+  else if (what === "ideas") ideas.open();
 });
 
 // Apps from the drawer open as panes, like the tabs: the modules call this
@@ -1629,7 +1637,9 @@ const sketch = createSketch({
   onChange: () => games.render(),
 });
 const games = createGames({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, sketch });
+const together = createTogether({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast });
 const pixel = createPixel({ toast });
+const ideas = createIdeas({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast });
 const words = createWords({ sb, getMe: () => me, getToday: () => today, toast, pinNote });
 const mail = createMail({ sb, getMe: () => me, getMembers: () => memberList, toast, photos, compressImage });
 const push = createPush({

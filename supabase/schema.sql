@@ -254,6 +254,11 @@ alter table public.trip_entries add column if not exists end_time time;
 alter table public.trip_entries add column if not exists tz_shift_min smallint check (tz_shift_min between -1440 and 1440);
 alter table public.trip_entries add column if not exists duration_min smallint check (duration_min between 1 and 2880);
 
+-- Ticket: 'need' (still to buy), 'got' (bought) or 'none' (not needed); null = not said yet
+alter table public.trip_entries add column if not exists ticket text check (ticket in ('need', 'got', 'none'));
+-- Trains only: seat reservation, same values
+alter table public.trip_entries add column if not exists seat text check (seat in ('need', 'got', 'none'));
+
 -- Card colour: the hue of its gradient (null = picked from the id)
 alter table public.trips add column if not exists hue smallint check (hue between 0 and 359);
 
@@ -1027,3 +1032,96 @@ revoke execute on function public.push_due() from public, anon, authenticated;
 revoke execute on function public.push_mark(uuid, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.push_due() to service_role;
 grant execute on function public.push_mark(uuid, text, timestamptz) to service_role;
+
+-- ---------------------------------------------------------------------
+-- Together bar (under the top bar, together.js): each person's local time,
+-- and a countdown to the next visit that fills in from both ends.
+-- members.timezone is each phone's own zone, saved when Duo opens.
+-- together is one row: next_at is when you see each other, until_at when
+-- the visit ends (optional), since is when next_at was last set (the bar
+-- starts empty there).
+-- ---------------------------------------------------------------------
+alter table public.members add column if not exists timezone text
+  check (timezone is null or now() at time zone timezone is not null);
+
+create or replace function public.set_my_timezone(tz text)
+returns void
+language sql volatile security definer set search_path = ''
+as $$
+  update public.members set timezone = tz
+  where user_id = auth.uid()
+    and exists (select 1 from pg_catalog.pg_timezone_names where name = tz);
+$$;
+
+create table if not exists public.together (
+  id         boolean primary key default true check (id),
+  next_at    timestamptz,
+  until_at   timestamptz check (until_at is null or until_at > next_at),
+  since      timestamptz not null default now(),
+  updated_by uuid references public.members(user_id) on delete set null
+);
+insert into public.together default values on conflict do nothing;
+alter table public.together enable row level security;
+
+drop policy if exists "members read together" on public.together;
+create policy "members read together" on public.together for select to authenticated
+  using (public.is_member());
+
+-- last_at: when you last saw each other (optional). The bar fills from there,
+-- or from `since` (when the date was set) if it's empty.
+alter table public.together add column if not exists last_at timestamptz
+  check (last_at is null or next_at is null or last_at < next_at);
+
+-- Set (or clear, with nulls) the next visit. `since` restarts only when the date moves.
+drop function if exists public.set_visit(timestamptz, timestamptz);
+create or replace function public.set_visit(v_at timestamptz, v_until timestamptz, v_last timestamptz default null)
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not public.is_member() then raise exception 'Not a member'; end if;
+  update public.together
+     set since = case when next_at is distinct from v_at then now() else since end,
+         next_at = v_at,
+         until_at = case when v_at is null then null else v_until end,
+         last_at = case when v_at is null then null else v_last end,
+         updated_by = auth.uid()
+   where id = true;  -- Supabase refuses an update without a where clause
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.together;
+exception when duplicate_object then null;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Idea box (ideas.js): suggestions for later, by topic. Both people can
+-- add, edit, heart and delete anything. hearts = who'd like to do it.
+-- ---------------------------------------------------------------------
+create table if not exists public.ideas (
+  id         bigint generated always as identity primary key,
+  topic      text not null default 'other'
+             check (topic in ('date', 'movie', 'trip', 'food', 'gift', 'app', 'other')),
+  body       text not null check (char_length(btrim(body)) between 1 and 200),
+  note       text check (char_length(note) <= 1000),
+  url        text check (char_length(url) <= 500),
+  hearts     uuid[] not null default '{}',
+  done_at    timestamptz,
+  created_by uuid default auth.uid() references public.members(user_id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.ideas enable row level security;
+
+drop policy if exists "members manage ideas" on public.ideas;
+create policy "members manage ideas"
+  on public.ideas for all to authenticated
+  using (public.is_member())
+  with check (public.is_member());
+
+do $$
+begin
+  alter publication supabase_realtime add table public.ideas;
+exception when duplicate_object then null;
+end $$;

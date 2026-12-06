@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 
 export const KINDS = {
   flight:    { icon: "✈️", label: tr("Flight") },
-  stay:      { icon: "🏨", label: tr("Stay") },
+  stay:      { icon: "🛏️", label: tr("Stay") },
   activity:  { icon: "🎟", label: tr("Activity") },
   food:      { icon: "🍽", label: tr("Food") },
   train:     { icon: "🚆", label: tr("Train") },
@@ -17,6 +17,16 @@ export const KINDS = {
   place:     { icon: "📍", label: tr("Place") },
   other:     { icon: "📝", label: tr("Other") },
 };
+// Ticket status of an entry, and for trains also the seat reservation: "need" (still to
+// book), "got" (booked) or "none" (not needed); null = not said yet.
+// The card's right edge shows the worst of them: red need, orange not said, green done.
+const TICKETS = ["need", "got", "none"];
+function bookingState(e) {
+  const vals = [e.ticket, ...(e.kind === "train" ? [e.seat] : [])];
+  if (vals.includes("need")) return "need";
+  if (vals.some((v) => !TICKETS.includes(v))) return "unset";
+  return "done";
+}
 // These have a departure and an arrival; everything else just a duration
 const TRAVEL = new Set(["flight", "train", "transport"]);
 const CURRENCIES = ["USD", "CHF"];
@@ -611,6 +621,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     const c = el("div", "entry-card");
     c.tabIndex = 0;
     c.setAttribute("role", "button");
+    c.dataset.ticket = bookingState(e);
     c.append(el("span", "entry-icon", KINDS[e.kind]?.icon ?? "📝"));
     const main = el("div", "entry-main");
     const title = el("div", "entry-title");
@@ -964,6 +975,13 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     $("entry-takes").hidden = !d;
   }
   for (const n of ["ekind", "etime", "eend", "etz"]) ef[n].addEventListener("input", updateTravelFields);
+  // Ticket / seat boxes: at most one ticked per row, and ticking the ticked one clears it
+  for (const group of [ef.eticket, ef.eseat]) for (const box of group) box.addEventListener("change", () => {
+    if (box.checked) for (const o of group) if (o !== box) o.checked = false;
+  });
+  // The seat row is only for trains
+  const updateSeatField = () => { $("entry-seat").hidden = ef.ekind.value !== "train"; };
+  ef.ekind.addEventListener("input", updateSeatField);
 
   function openEntry(e) {
     editingEntry = e.id ? e : null;
@@ -983,10 +1001,13 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     if (e.duration_min && !TRAVEL.has(e.kind)) pick(f.edur, e.duration_min, fmtDur(e.duration_min));
     else f.edur.value = "";
     updateTravelFields();
+    updateSeatField();
     f.eplace.value = e.place ?? "";
     f.eurl.value = e.url ?? "";
     f.econf.value = e.confirmation ?? "";
     f.enotes.value = e.notes ?? "";
+    for (const box of f.eticket) box.checked = box.value === e.ticket;
+    for (const box of f.eseat) box.checked = box.value === e.seat;
     $("entry-delete").hidden = !editingEntry;
     $("entry-dialog-title").textContent = editingEntry ? tr("Edit") : e.day ? tr("Add to the plan") : tr("Add an idea");
     updatePinStatus();
@@ -1032,6 +1053,8 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       url: normalizeUrl(f.eurl.value),
       confirmation: f.econf.value.trim() || null,
       notes: f.enotes.value.trim() || null,
+      ticket: [...f.eticket].find((b) => b.checked)?.value ?? null,
+      seat: f.ekind.value === "train" ? [...f.eseat].find((b) => b.checked)?.value ?? null : null,
       lat: draftPin.lat,
       lng: draftPin.lng,
     };

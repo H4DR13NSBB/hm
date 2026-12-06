@@ -13,6 +13,7 @@ duo/
 ├── style.css               styles (auto light/dark)
 ├── app.js                  all app logic
 ├── lists.js                Lists tab
+├── ideas.js                Idea box (in the dock drawer)
 ├── trips.js                Trips tab
 ├── mail.js                 Mail tab (postcards)
 ├── questions.js            Questions tab
@@ -26,6 +27,7 @@ duo/
 ├── media.js                recording + playing voice notes and videos
 ├── gifts.js                gift boxes (advent calendar, birthdays, anniversary)
 ├── ar.js                   AR photos: save something on a photo, scan it to bring it up
+├── together.js             the bar under the top bar: both clocks + countdown to the next visit
 ├── push.js                 notifications (in Settings)
 ├── changelog.js            "Update N" notes at the top of Settings (add one each push)
 ├── mock-supabase.js        in-browser demo backend (used until config.js has real keys)
@@ -62,6 +64,17 @@ duo/
   loaded from the CDN only when needed. The photo's fingerprint is worked out once when it's made and kept in the
   database (`ar_photos.mind`), and cached on each phone. Detailed photos work best, plain ones poorly. The camera
   needs the https site (or localhost), not a phone on `http://192.168…`.
+- **Idea box** (swipe the dock up: **Ideas**, `ideas.js`): suggestions for later, sorted by topic (date, movie, trip,
+  food, gift, app, other). Each idea is a card in the colour of whoever dropped it in, with optional details and a link.
+  Your own ideas start with your heart; heart the other person's to say you'd like that too. Ideas you **both** heart
+  float to the top. **🎲 Pick one for us** draws one at random from the topic you're looking at (both-hearted ones are
+  twice as likely). Tap a card to edit it, delete it, or mark it **We did it**, which puts it away in **Done**.
+- **The bar under the top bar** (`together.js`) shows each person's local time (☀️ or 🌙) at either end, and a
+  countdown to your next visit in the middle. Tap it to set when you'll see each other (and, optionally, until when).
+  The bar fills in from both ends, one colour each, and the two halves meet in the middle when the visit starts;
+  then it reads "Together 💞" until the visit ends (or for 24 h if you didn't set an end). It fills from the
+  **last time together** if you give one (once a visit is over, the dialog fills that in with its end), otherwise
+  from the moment the date was set. Each phone saves its own timezone when Duo opens, so the clocks follow you when you travel.
 - **At midnight** (in the timezone you set) today's section locks for both of you, enforced by the database.
   A new empty day appears on top and the board shifts down.
 - Each person has their own colour. Positions are stored relative to the board width, so it looks the same on every phone.
