@@ -10,6 +10,16 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 26,
+    date: "2026-12-08",
+    en: [
+      "Works offline ✈️: Lists, Trips, Ideas and Pixel open and work with no connection. Your changes are kept on the phone and sent as soon as you're back online",
+    ],
+    fr: [
+      "Marche hors ligne ✈️ : Listes, Voyages, Idées et Pixel s'ouvrent et marchent sans connexion. Tes changements restent sur le téléphone et sont envoyés dès que la connexion revient",
+    ],
+  },
+  {
     v: 25,
     date: "2026-12-06",
     en: [

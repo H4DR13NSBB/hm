@@ -187,6 +187,16 @@ h2[tabindex="-1"]:focus { outline: none; }
 }
 #demo-banner button { min-height: 32px; padding: 0 10px; }
 
+#offline-banner {
+  padding: 6px 16px;
+  font-size: .78rem;
+  text-align: center;
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-bottom: 1px solid var(--border);
+}
+#offline-banner.syncing { color: var(--muted); background: var(--surface); }
+
 #install-hint {
   display: flex;
   align-items: center;

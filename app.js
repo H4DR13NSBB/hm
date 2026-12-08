@@ -16,6 +16,7 @@ import { createPixel } from "./pixel.js";
 import { createIdeas } from "./ideas.js";
 import { createAR, drawingPNG } from "./ar.js";
 import { createTogether } from "./together.js";
+import { createOffline, cachedQuery, isNetworkError } from "./offline.js";
 import { tr, locale, lang, setLang, translatePage } from "./i18n.js";
 
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = config;
@@ -125,6 +126,9 @@ if (DEMO) {
   const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
   sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 }
+
+// Lists, Trips and Ideas keep a copy on the phone and queue changes made offline
+const offline = createOffline({ sb, toast });
 
 // ---------------------------------------------------------------------------
 // Photo storage. Everything storage-specific lives here so it can be swapped
@@ -297,7 +301,22 @@ const board = $("board");
 // ---------------------------------------------------------------------------
 // Auth
 // ---------------------------------------------------------------------------
+// Who was signed in last, as Supabase saved it on this phone (null after signing out)
+const AUTH_KEY = DEMO ? null : `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`;
+function storedUserId() {
+  if (!AUTH_KEY) return null;
+  try { return JSON.parse(localStorage.getItem(AUTH_KEY))?.user?.id ?? null; } catch { return null; }
+}
+
+// Start straight away as whoever was signed in. Supabase first refreshes an old login
+// token, and with no connection it retries for ~30 s before giving up.
+const bootUserId = storedUserId();
+if (bootUserId) setTimeout(() => handleSession({ user: { id: bootUserId } }), 0);
+
 sb.auth.onAuthStateChange((_event, session) => {
+  // Offline, a token refresh fails and reports "no session", but the login is still
+  // saved (Supabase deletes it when you sign out or the server rejects it).
+  if (!session && storedUserId()) return;
   // Defer: calling Supabase inside this callback can deadlock.
   setTimeout(() => handleSession(session), 0);
 });
@@ -313,16 +332,22 @@ async function handleSession(session) {
     return;
   }
 
-  const [membersRes, settingsRes] = await Promise.all([
-    sb.from("members").select("user_id, display_name"),
-    sb.from("settings").select("timezone").maybeSingle(),
-  ]);
-  const members = membersRes.data;
-  if (membersRes.error || !members?.some((m) => m.user_id === userId)) {
+  // Saved on the phone too, so the app opens offline
+  const startRes = await cachedQuery(`${userId}:start`, async () => {
+    const [m, st] = await Promise.all([
+      sb.from("members").select("user_id, display_name"),
+      sb.from("settings").select("timezone").maybeSingle(),
+    ]);
+    return m.error ? { data: null, error: m.error } : { data: { members: m.data, settings: st.data }, error: null };
+  });
+  if (userId !== activeUserId) return; // signed out meanwhile
+  const members = startRes.data?.members;
+  if (startRes.error || !members?.some((m) => m.user_id === userId)) {
     show("denied-view");
+    if (startRes.error && isNetworkError(startRes.error)) toast(startRes.error.message);
     return;
   }
-  if (settingsRes.data?.timezone) timezone = settingsRes.data.timezone;
+  if (startRes.data.settings?.timezone) timezone = startRes.data.settings.timezone;
 
   // Same colours on both phones: assign by name order
   members.sort((a, b) => a.display_name.localeCompare(b.display_name));
@@ -337,6 +362,8 @@ async function handleSession(session) {
     return s;
   }));
 
+  await offline.start(userId); // the outbox first, so loads show changes still waiting to be sent
+  if (userId !== activeUserId) return;
   me = { id: userId };
   show("app-view");
   maybeShowInstallHint();
@@ -364,6 +391,7 @@ async function handleSession(session) {
 
 function teardown() {
   stopAll();
+  offline.stop();
   gifts.stop();
   ar.stop();
   ideas.stop();
@@ -1536,8 +1564,12 @@ window.addEventListener("online", () => {
   if (!me) return;
   resync();
   gifts.load();
-  lists.load();
-  trips.load();
+  // with changes waiting, these reload once they're sent ("synced" below)
+  if (!offline.pending()) {
+    lists.load();
+    trips.load();
+    ideas.load();
+  }
   mail.load();
   questions.load();
   games.load();
@@ -1622,7 +1654,7 @@ window.openAppPage = (name) => {
 };
 window.appPageOpen = (name) => !$(`pane-${name}`).hidden;
 
-const lists = createLists({ sb, getMe: () => me, colorOf, toast, openEditor });
+const lists = createLists({ sb, getMe: () => me, colorOf, toast, openEditor, offline });
 // Google Maps short links -> full URL (a browser can't follow the redirect itself)
 async function resolveMapsLink(url) {
   if (useR2) return (await r2("POST", "/resolve", JSON.stringify({ url }), { "Content-Type": "application/json" })).url;
@@ -1630,7 +1662,7 @@ async function resolveMapsLink(url) {
   if (error) throw error;
   return data.url;
 }
-const trips = createTrips({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, resolveMapsLink });
+const trips = createTrips({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, resolveMapsLink, offline });
 const questions = createQuestions({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, openEditor });
 const sketch = createSketch({
   sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, openDraw, pinToBoard,
@@ -1639,7 +1671,27 @@ const sketch = createSketch({
 const games = createGames({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, sketch });
 const together = createTogether({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast });
 const pixel = createPixel({ toast });
-const ideas = createIdeas({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast });
+const ideas = createIdeas({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, offline });
+// Changes made offline have reached the server: reload to pick up what the other person did meanwhile
+offline.on("synced", () => {
+  if (!me) return;
+  lists.load();
+  trips.load();
+  ideas.load();
+});
+// Banner while offline or while changes are waiting to be sent
+function updateOfflineBanner() {
+  const n = offline.pending(); // 0 when signed out
+  const b = $("offline-banner");
+  b.hidden = navigator.onLine && !n;
+  b.classList.toggle("syncing", navigator.onLine);
+  const waiting = n ? " " + tr(n > 1 ? "{n} changes waiting." : "1 change waiting.", { n }) : "";
+  b.textContent = navigator.onLine
+    ? tr(n > 1 ? "Syncing {n} changes…" : "Syncing 1 change…", { n })
+    : tr("Offline: Lists, Trips, Ideas and Pixel still work. Changes sync when you're back online.") + waiting;
+}
+offline.on("status", updateOfflineBanner);
+updateOfflineBanner();
 const words = createWords({ sb, getMe: () => me, getToday: () => today, toast, pinNote });
 const mail = createMail({ sb, getMe: () => me, getMembers: () => memberList, toast, photos, compressImage });
 const push = createPush({
@@ -1896,6 +1948,13 @@ if (linkedTab) {
   history.replaceState(null, "", location.pathname);
 }
 showTab(savedTab);
+// Have the service worker cache the CDN libraries this page loaded (so the app starts offline)
+navigator.serviceWorker?.ready.then((reg) => {
+  const urls = performance.getEntriesByType("resource").map((r) => r.name)
+    .filter((u) => /^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com)\//.test(u));
+  reg.active?.postMessage({ type: "cache-urls", urls });
+}).catch(() => {});
+
 navigator.serviceWorker?.addEventListener("message", (e) => {
   if (e.data?.type !== "open-tab") return;
   if (e.data.tab === "settings") { if (me && !$("settings").open) $("settings-btn").click(); }
@@ -1912,6 +1971,8 @@ document.querySelectorAll("[data-close]").forEach((b) =>
 // ---------------------------------------------------------------------------
 let toastTimer = 0;
 function toast(msg) {
+  // Offline, the parts that need a connection fail to load: the banner already says why
+  if (!navigator.onLine && /failed to fetch|load failed|networkerror|timed out/i.test(msg)) return;
   const t = $("toast");
   t.textContent = msg;
   t.hidden = false;

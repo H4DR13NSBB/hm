@@ -4,6 +4,7 @@
 // =============================================================================
 
 import { tr, locale } from "./i18n.js";
+import { remapRows } from "./offline.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -181,7 +182,8 @@ function reverseGeocode(lat, lng) {
 }
 
 // =============================================================================
-export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMapsLink }) {
+// `offline` (offline.js) keeps a copy on the phone and an outbox, so trips work offline.
+export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMapsLink, offline }) {
   const trips = new Map();
   const entries = new Map();
   const expenses = new Map();
@@ -241,13 +243,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
   }
 
   async function load() {
-    const res = await Promise.all([
-      sb.from("trips").select("*").order("start_date"),
-      sb.from("trip_entries").select("*").order("created_at"),
-      sb.from("trip_expenses").select("*").order("created_at"),
-      sb.from("lists").select("*").order("created_at"),
-      sb.from("list_items").select("*").order("created_at"),
-    ]);
+    const res = await Promise.all(["trips", "trip_entries", "trip_expenses", "lists", "list_items"].map(offline.select));
     const bad = res.find((r) => r.error);
     if (bad) return toast(tr("Couldn't load trips: ") + bad.error.message);
     const [t, e, x, l, li] = res.map((r) => r.data);
@@ -259,6 +255,22 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     li.filter((r) => isPackList(r.list_id)).forEach((r) => packItems.set(r.id, r));
     render();
   }
+
+  // Something made offline reached the server: switch to its real id
+  offline.on("inserted", (temp, row) => {
+    for (const m of [trips, entries, expenses, packItems]) remapRows(m, temp, row);
+    // packing lists are keyed by trip id
+    for (const [tid, l] of [...packLists]) {
+      if (l.id === temp) packLists.set(tid, { ...row, ...l, id: row.id });
+      if (tid === temp) { packLists.delete(tid); packLists.set(row.id, { ...l, trip_id: row.id }); }
+    }
+    if (currentId === temp) {
+      currentId = row.id;
+      try { localStorage.setItem("duo-trip", String(row.id)); } catch {}
+    }
+    if (mapFittedFor === temp) mapFittedFor = row.id;
+    render();
+  });
 
   function applyRow(m, p) {
     if (p.eventType === "DELETE") m.delete(p.old.id);
@@ -743,29 +755,27 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     check.type = "button";
     check.setAttribute("aria-label", it.done ? tr("Mark as not packed") : tr("Mark as packed"));
     check.innerHTML = "<span>✓</span>";
-    check.addEventListener("click", async () => {
+    check.addEventListener("click", () => {
       const done = !it.done;
       Object.assign(it, { done, done_at: done ? new Date().toISOString() : null });
       render();
-      const { error } = await sb.from("list_items").update({ done: it.done, done_at: it.done_at }).eq("id", it.id);
-      if (error) { toast(tr("Couldn't save: ") + error.message); load(); }
+      offline.update("list_items", { id: it.id }, { done: it.done, done_at: it.done_at });
     });
     const text = el("span", "entry-text static", it.body);
     const del = el("button", "entry-del");
     del.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     del.type = "button";
     del.setAttribute("aria-label", tr("Delete"));
-    del.addEventListener("click", async () => {
+    del.addEventListener("click", () => {
       packItems.delete(it.id);
       render();
-      const { error } = await sb.from("list_items").delete().eq("id", it.id);
-      if (error) { toast(tr("Couldn't delete: ") + error.message); load(); }
+      offline.remove("list_items", { id: it.id });
     });
     li.append(check, text, del);
     return li;
   }
 
-  $("pack-add").addEventListener("submit", async (e) => {
+  $("pack-add").addEventListener("submit", (e) => {
     e.preventDefault();
     const t = trips.get(currentId);
     const input = $("pack-add-input");
@@ -774,17 +784,11 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     input.value = "";
     let list = packLists.get(t.id);
     if (!list) {
-      const { data, error } = await sb.from("lists")
-        .insert({ name: tr("Packing: {name}", { name: t.name }).slice(0, 60), trip_id: t.id, created_by: getMe().id })
-        .select().single();
-      if (error) { input.value = body; return toast(tr("Couldn't create the packing list: ") + error.message); }
-      list = data;
+      list = offline.insert("lists", { name: tr("Packing: {name}", { name: t.name }).slice(0, 60), trip_id: t.id, created_by: getMe().id });
       packLists.set(t.id, list);
     }
-    const { data, error } = await sb.from("list_items")
-      .insert({ list_id: list.id, body, added_by: getMe().id }).select().single();
-    if (error) { input.value = body; return toast(tr("Couldn't add: ") + error.message); }
-    packItems.set(data.id, data);
+    const item = offline.insert("list_items", { list_id: list.id, body, added_by: getMe().id }, { done: false, done_at: null });
+    packItems.set(item.id, item);
     render();
   });
 
@@ -908,7 +912,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     const end = $("trip-form").elements.tend;
     if (!end.value || end.value < e.target.value) end.value = e.target.value;
   });
-  $("trip-form").addEventListener("submit", async (e) => {
+  $("trip-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const f = e.target.elements;
     const row = {
@@ -924,24 +928,22 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     if (row.start_date && daysBetween(row.start_date, row.end_date) > 90) return toast(tr("Trips can be at most 90 days long."));
     $("trip-dialog").close();
     if (editingTrip) {
-      const { data, error } = await sb.from("trips").update(row).eq("id", editingTrip.id).select().single();
-      if (error) return toast(tr("Couldn't save: ") + error.message);
-      trips.set(data.id, data);
+      const id = editingTrip.id;
+      trips.set(id, { ...(trips.get(id) ?? editingTrip), ...row });
+      offline.update("trips", { id }, row);
       render();
     } else {
-      const { data, error } = await sb.from("trips").insert({ ...row, created_by: getMe().id }).select().single();
-      if (error) return toast(tr("Couldn't create the trip: ") + error.message);
-      trips.set(data.id, data);
+      const local = offline.insert("trips", { ...row, created_by: getMe().id });
+      trips.set(local.id, local);
       segment = "plan";
-      openTrip(data.id);
+      openTrip(local.id);
     }
   });
-  $("trip-delete").addEventListener("click", async () => {
+  $("trip-delete").addEventListener("click", () => {
     const t = editingTrip;
     if (!t || !confirm(tr('Delete "{name}" with its whole plan, ideas, packing list and expenses?', { name: t.name }))) return;
     $("trip-dialog").close();
-    const { error } = await sb.from("trips").delete().eq("id", t.id);
-    if (error) return toast(tr("Couldn't delete: ") + error.message);
+    offline.remove("trips", { id: t.id });
     trips.delete(t.id);
     for (const [id, e] of entries) if (e.trip_id === t.id) entries.delete(id);
     for (const [id, x] of expenses) if (x.trip_id === t.id) expenses.delete(id);
@@ -1061,28 +1063,33 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     if (!row.title) return;
     $("entry-dialog").close();
     const tripId = editingEntry?.trip_id ?? currentId;
-    const { data, error } = editingEntry
-      ? await sb.from("trip_entries").update(row).eq("id", editingEntry.id).select().single()
-      : await sb.from("trip_entries").insert({ ...row, trip_id: tripId, created_by: getMe().id }).select().single();
-    if (error) return toast(tr("Couldn't save: ") + error.message);
+    let data;
+    if (editingEntry) {
+      data = { ...(entries.get(editingEntry.id) ?? editingEntry), ...row };
+      offline.update("trip_entries", { id: data.id }, row);
+    } else {
+      data = offline.insert("trip_entries", { ...row, trip_id: tripId, created_by: getMe().id });
+    }
     entries.set(data.id, data);
     render();
-    // Has a place but no pin? Try to find it quietly in the background.
-    if (data.lat == null && data.place) {
+    // Has a place but no pin? Try to find it quietly in the background (needs a connection).
+    if (data.lat == null && data.place && navigator.onLine) {
       const hit = await geocode(data.place, trips.get(tripId)?.destination);
-      if (hit && entries.get(data.id)?.lat == null) {
-        const res = await sb.from("trip_entries").update({ lat: hit.lat, lng: hit.lng }).eq("id", data.id).select().single();
-        if (!res.error) { entries.set(data.id, res.data); render(); }
+      const id = offline.resolve(data.id); // it may have reached the server meanwhile
+      const cur = entries.get(id);
+      if (hit && cur && cur.lat == null) {
+        entries.set(id, { ...cur, lat: hit.lat, lng: hit.lng });
+        offline.update("trip_entries", { id }, { lat: hit.lat, lng: hit.lng });
+        render();
       }
     }
   });
 
-  $("entry-delete").addEventListener("click", async () => {
+  $("entry-delete").addEventListener("click", () => {
     const e = editingEntry;
     if (!e || !confirm(tr('Delete "{x}"?', { x: e.title }))) return;
     $("entry-dialog").close();
-    const { error } = await sb.from("trip_entries").delete().eq("id", e.id);
-    if (error) return toast(tr("Couldn't delete: ") + error.message);
+    offline.remove("trip_entries", { id: e.id });
     entries.delete(e.id);
     render();
   });
@@ -1155,7 +1162,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     $("expense-dialog-title").textContent = editingExpense ? tr("Edit expense") : x.kind === "settlement" ? tr("Settle up") : tr("Add expense");
     $("expense-dialog").showModal();
   }
-  $("expense-form").addEventListener("submit", async (e) => {
+  $("expense-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const f = e.target.elements;
     const amount = Math.round(parseFloat(f.xamount.value.replace(",", ".")) * 100);
@@ -1169,19 +1176,21 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       spent_on: f.xdate.value || localToday(),
     };
     $("expense-dialog").close();
-    const { data, error } = editingExpense
-      ? await sb.from("trip_expenses").update(row).eq("id", editingExpense.id).select().single()
-      : await sb.from("trip_expenses").insert({ ...row, trip_id: currentId, created_by: getMe().id }).select().single();
-    if (error) return toast(tr("Couldn't save: ") + error.message);
-    expenses.set(data.id, data);
+    if (editingExpense) {
+      const id = editingExpense.id;
+      expenses.set(id, { ...(expenses.get(id) ?? editingExpense), ...row });
+      offline.update("trip_expenses", { id }, row);
+    } else {
+      const local = offline.insert("trip_expenses", { ...row, trip_id: currentId, created_by: getMe().id });
+      expenses.set(local.id, local);
+    }
     render();
   });
-  $("expense-delete").addEventListener("click", async () => {
+  $("expense-delete").addEventListener("click", () => {
     const x = editingExpense;
     if (!x || !confirm(tr("Delete this expense?"))) return;
     $("expense-dialog").close();
-    const { error } = await sb.from("trip_expenses").delete().eq("id", x.id);
-    if (error) return toast(tr("Couldn't delete: ") + error.message);
+    offline.remove("trip_expenses", { id: x.id });
     expenses.delete(x.id);
     render();
   });

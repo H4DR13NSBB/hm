@@ -4,6 +4,7 @@
 // =============================================================================
 
 import { tr } from "./i18n.js";
+import { remapRows } from "./offline.js";
 
 const $ = (id) => document.getElementById(id);
 const LAST_LIST_KEY = "duo-last-list";
@@ -14,8 +15,9 @@ const LAST_LIST_KEY = "duo-last-list";
  * @param deps.colorOf     Map user id -> CSS colour
  * @param deps.toast       (message) => void
  * @param deps.openEditor  (initialText, onSave) => void
+ * @param deps.offline     outbox + saved copy, so lists work offline (offline.js)
  */
-export function createLists({ sb, getMe, colorOf, toast, openEditor }) {
+export function createLists({ sb, getMe, colorOf, toast, openEditor, offline }) {
   const lists = new Map();    // id -> list row
   const entries = new Map();  // id -> list_items row
   let currentId = null;
@@ -42,10 +44,7 @@ export function createLists({ sb, getMe, colorOf, toast, openEditor }) {
 
   /** Full reload; also used to catch up when the app returns to the foreground. */
   async function load() {
-    const [l, e] = await Promise.all([
-      sb.from("lists").select("*").order("created_at"),
-      sb.from("list_items").select("*").order("created_at"),
-    ]);
+    const [l, e] = await Promise.all([offline.select("lists"), offline.select("list_items")]);
     if (l.error || e.error) return toast(tr("Couldn't load lists: ") + (l.error ?? e.error).message);
     lists.clear();
     entries.clear();
@@ -54,6 +53,14 @@ export function createLists({ sb, getMe, colorOf, toast, openEditor }) {
     e.data.filter((r) => lists.has(r.list_id)).forEach((r) => entries.set(r.id, r));
     render();
   }
+
+  // A list or item made offline reached the server: switch to its real id
+  offline.on("inserted", (temp, row) => {
+    remapRows(lists, temp, row);
+    remapRows(entries, temp, row);
+    if (currentId === temp) choose(row.id);
+    else render();
+  });
 
   function apply(map, p) {
     if (p.eventType !== "DELETE") {
@@ -163,16 +170,10 @@ export function createLists({ sb, getMe, colorOf, toast, openEditor }) {
   }
 
   // ---------- actions ----------
-  async function update(it, patch) {
-    const before = { ...it };
+  function update(it, patch) {
     Object.assign(it, patch);
     render();
-    const { error } = await sb.from("list_items").update(patch).eq("id", it.id);
-    if (error) {
-      Object.assign(it, before);
-      render();
-      toast(tr("Couldn't save: ") + error.message);
-    }
+    offline.update("list_items", { id: it.id }, patch);
   }
 
   function toggle(it) {
@@ -180,78 +181,56 @@ export function createLists({ sb, getMe, colorOf, toast, openEditor }) {
     update(it, { done, done_at: done ? new Date().toISOString() : null });
   }
 
-  async function remove(it) {
+  function remove(it) {
     if (!confirm(tr('Delete "{x}"?', { x: it.body }))) return;
     entries.delete(it.id);
     render();
-    const { error } = await sb.from("list_items").delete().eq("id", it.id);
-    if (error) {
-      entries.set(it.id, it);
-      render();
-      toast(tr("Couldn't delete: ") + error.message);
-    }
+    offline.remove("list_items", { id: it.id });
   }
 
-  $("list-add").addEventListener("submit", async (e) => {
+  $("list-add").addEventListener("submit", (e) => {
     e.preventDefault();
     const input = $("list-add-input");
     const body = input.value.trim();
     if (!body || currentId == null) return;
     input.value = ""; // keep focus so you can add several in a row
-    const { data, error } = await sb.from("list_items")
-      .insert({ list_id: currentId, body, added_by: getMe().id })
-      .select().single();
-    if (error) {
-      input.value = body;
-      return toast(tr("Couldn't add: ") + error.message);
-    }
-    entries.set(data.id, data);
+    const row = offline.insert("list_items", { list_id: currentId, body, added_by: getMe().id }, { done: false, done_at: null });
+    entries.set(row.id, row);
     render();
   });
 
-  async function newList() {
+  function newList() {
     const name = prompt(tr("Name of the new list"), "")?.trim();
     if (!name) return;
-    const { data, error } = await sb.from("lists")
-      .insert({ name: name.slice(0, 60), created_by: getMe().id })
-      .select().single();
-    if (error) return toast(tr("Couldn't create the list: ") + error.message);
-    lists.set(data.id, data);
-    choose(data.id);
+    const row = offline.insert("lists", { name: name.slice(0, 60), created_by: getMe().id }, { trip_id: null });
+    lists.set(row.id, row);
+    choose(row.id);
   }
 
-  $("list-rename").addEventListener("click", async () => {
+  $("list-rename").addEventListener("click", () => {
     const list = lists.get(currentId);
     if (!list) return;
     const name = prompt(tr("Rename list"), list.name)?.trim();
     if (!name || name === list.name) return;
-    const before = list.name;
     list.name = name.slice(0, 60);
     render();
-    const { error } = await sb.from("lists").update({ name: list.name }).eq("id", list.id);
-    if (error) {
-      list.name = before;
-      render();
-      toast(tr("Couldn't rename: ") + error.message);
-    }
+    offline.update("lists", { id: list.id }, { name: list.name });
   });
 
-  $("list-delete").addEventListener("click", async () => {
+  $("list-delete").addEventListener("click", () => {
     const list = lists.get(currentId);
     if (!list) return;
     const n = [...entries.values()].filter((e) => e.list_id === list.id).length;
     if (!confirm(tr(!n ? 'Delete the list "{name}"?' : n > 1 ? 'Delete the list "{name}" and its {n} items?' : 'Delete the list "{name}" and its 1 item?', { name: list.name, n }))) return;
-    const { error } = await sb.from("lists").delete().eq("id", list.id);
-    if (error) return toast(tr("Couldn't delete the list: ") + error.message);
+    offline.remove("lists", { id: list.id });
     apply(lists, { eventType: "DELETE", old: { id: list.id } });
   });
 
-  $("list-clear-done").addEventListener("click", async () => {
+  $("list-clear-done").addEventListener("click", () => {
     const done = [...entries.values()].filter((e) => e.list_id === currentId && e.done);
     if (!done.length || !confirm(tr(done.length > 1 ? "Remove {n} done items?" : "Remove 1 done item?", { n: done.length }))) return;
-    const { error } = await sb.from("list_items").delete().eq("list_id", currentId).eq("done", true);
-    if (error) return toast(tr("Couldn't clear: ") + error.message);
-    done.forEach((d) => entries.delete(d.id));
+    // one by one, so items ticked offline (temporary ids) are handled too
+    done.forEach((d) => { entries.delete(d.id); offline.remove("list_items", { id: d.id }); });
     render();
   });
 

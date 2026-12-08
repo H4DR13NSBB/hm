@@ -6,6 +6,7 @@
 // =============================================================================
 
 import { tr, locale } from "./i18n.js";
+import { remapRows } from "./offline.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,8 +29,9 @@ const FILTER_KEY = "duo-ideas-topic";
  * @param deps.getMembers () => [{ user_id, display_name }]
  * @param deps.colorOf   Map user id -> CSS colour
  * @param deps.toast     (message) => void
+ * @param deps.offline   outbox + saved copy, so ideas work offline (offline.js)
  */
-export function createIdeas({ sb, getMe, getMembers, colorOf, toast }) {
+export function createIdeas({ sb, getMe, getMembers, colorOf, toast, offline }) {
   const ideas = new Map(); // id -> row
   let channel = null;
   let missing = false;      // schema.sql not rerun yet
@@ -42,7 +44,7 @@ export function createIdeas({ sb, getMe, getMembers, colorOf, toast }) {
 
   // ---------- data ----------
   async function load() {
-    const { data, error } = await sb.from("ideas").select("*").order("created_at");
+    const { data, error } = await offline.select("ideas");
     if (error) {
       missing = /ideas|does not exist|schema cache/i.test(error.message);
       if (!missing) toast(tr("Couldn't load ideas: ") + error.message);
@@ -54,6 +56,15 @@ export function createIdeas({ sb, getMe, getMembers, colorOf, toast }) {
     for (const r of data) ideas.set(r.id, r);
     render();
   }
+
+  // An idea made offline reached the server: switch to its real id
+  offline.on("inserted", (temp, row) => {
+    if (!ideas.has(temp)) return;
+    remapRows(ideas, temp, row);
+    if (editing?.id === temp) editing = ideas.get(row.id);
+    if (drawn?.id === temp) drawn = ideas.get(row.id);
+    render();
+  });
 
   function subscribe() {
     if (channel || missing) return;
@@ -142,7 +153,7 @@ export function createIdeas({ sb, getMe, getMembers, colorOf, toast }) {
     el.className = "idea" + (both(r) ? " both" : "") + (r.done_at ? " done" : "");
     el.style.setProperty("--c", colorOf.get(r.created_by) ?? "var(--accent)");
     // a little tilt, always the same for the same card
-    el.style.setProperty("--tilt", `${((r.id * 37) % 7) - 3}deg`);
+    el.style.setProperty("--tilt", `${((Math.abs(r.id) * 37) % 7) - 3}deg`);
 
     const top = document.createElement("div");
     top.className = "idea-top";
@@ -214,19 +225,13 @@ export function createIdeas({ sb, getMe, getMembers, colorOf, toast }) {
     return el;
   }
 
-  async function toggleHeart(r, btn) {
+  function toggleHeart(r, btn) {
     const me = getMe()?.id;
     const next = hearts(r).includes(me) ? hearts(r).filter((id) => id !== me) : [...hearts(r), me];
     if (next.length > hearts(r).length) btn.classList.add("pop");
-    const before = r.hearts;
     ideas.set(r.id, { ...r, hearts: next });
     render();
-    const { error } = await sb.from("ideas").update({ hearts: next }).eq("id", r.id);
-    if (error) {
-      ideas.set(r.id, { ...r, hearts: before });
-      render();
-      toast(tr("Couldn't save: ") + error.message);
-    }
+    offline.update("ideas", { id: r.id }, { hearts: next });
   }
 
   // ---------- add / edit ----------
@@ -259,28 +264,31 @@ export function createIdeas({ sb, getMe, getMembers, colorOf, toast }) {
     if (!r) $("idea-body").focus();
   }
 
-  let busy = false;
-  async function save(e) {
+  function save(e) {
     e.preventDefault();
-    if (busy) return;
     const body = $("idea-body").value.trim();
     if (!body) return $("idea-body").focus();
     let url = $("idea-url").value.trim();
     if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
     const row = { topic: pickedTopic, body: body.slice(0, 200), note: $("idea-note").value.trim().slice(0, 1000) || null, url: url.slice(0, 500) || null };
-    busy = true;
-    const { error } = editing
-      ? await sb.from("ideas").update(row).eq("id", editing.id)
-      : await sb.from("ideas").insert({ ...row, hearts: [getMe().id] }); // you want your own idea
-    busy = false;
-    if (error) return toast(tr("Couldn't save: ") + error.message);
+    if (editing) {
+      ideas.set(editing.id, { ...(ideas.get(editing.id) ?? editing), ...row });
+      offline.update("ideas", { id: editing.id }, row);
+    } else {
+      // you want your own idea
+      const local = offline.insert("ideas", { ...row, hearts: [getMe().id] }, { created_by: getMe().id, done_at: null });
+      ideas.set(local.id, local);
+    }
+    render();
     $("idea-dialog").close();
     if (!editing && filter !== "all" && filter !== pickedTopic) setFilter(pickedTopic);
   }
 
-  async function setDone(r, done) {
-    const { error } = await sb.from("ideas").update({ done_at: done ? new Date().toISOString() : null }).eq("id", r.id);
-    if (error) return toast(tr("Couldn't save: ") + error.message);
+  function setDone(r, done) {
+    const patch = { done_at: done ? new Date().toISOString() : null };
+    ideas.set(r.id, { ...(ideas.get(r.id) ?? r), ...patch });
+    render();
+    offline.update("ideas", { id: r.id }, patch);
     if (done) toast(tr("Put away in Done ✓"));
   }
 
@@ -314,15 +322,16 @@ export function createIdeas({ sb, getMe, getMembers, colorOf, toast }) {
   $("idea-again").addEventListener("click", pick);
   $("idea-form").addEventListener("submit", save);
   $("ideas-done-toggle").addEventListener("click", () => { showDone = !showDone; render(); });
-  $("idea-delete").addEventListener("click", async () => {
+  $("idea-delete").addEventListener("click", () => {
     if (!editing || !confirm(tr("Delete this idea?"))) return;
-    const { error } = await sb.from("ideas").delete().eq("id", editing.id);
-    if (error) return toast(tr("Couldn't delete: ") + error.message);
+    ideas.delete(editing.id);
+    offline.remove("ideas", { id: editing.id });
+    render();
     $("idea-dialog").close();
   });
-  $("idea-done").addEventListener("click", async () => {
+  $("idea-done").addEventListener("click", () => {
     if (!editing) return;
-    await setDone(editing, !editing.done_at);
+    setDone(editing, !editing.done_at);
     $("idea-dialog").close();
   });
   // the idea stays in the box until you tap it and say you did it

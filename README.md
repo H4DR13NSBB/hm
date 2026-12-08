@@ -29,11 +29,12 @@ duo/
 ├── ar.js                   AR photos: save something on a photo, scan it to bring it up
 ├── together.js             the bar under the top bar: both clocks + countdown to the next visit
 ├── push.js                 notifications (in Settings)
+├── offline.js              offline Lists/Trips/Ideas: copy saved on the phone + outbox synced when back online
 ├── changelog.js            "Update N" notes at the top of Settings (add one each push)
 ├── mock-supabase.js        in-browser demo backend (used until config.js has real keys)
 ├── config.js               your Supabase URL + anon key
 ├── manifest.webmanifest    Home Screen app settings
-├── sw.js                   service worker (offline shell, only on the real site)
+├── sw.js                   service worker (offline shell + CDN libraries, only on the real site)
 ├── icons/                  app icons
 ├── serve.ps1               tiny local server if you don't use Live Server
 └── supabase/
