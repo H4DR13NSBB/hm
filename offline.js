@@ -1,5 +1,5 @@
 // =============================================================================
-// Offline support for Lists, Trips and Ideas.
+// Offline support for Lists, Trips, Ideas, Tic Tac, Drinks and Sticker.
 //
 // - Reads: every successful load is saved on the phone (IndexedDB). With no
 //   connection, the last saved copy is shown instead.

@@ -465,6 +465,104 @@
       </div>
     </div>
 
+    <!-- Drawer app: Tic Tac, countdowns (tictac.js) -->
+    <div id="pane-tictac" class="pane" role="tabpanel" hidden>
+      <div class="pane-scroll">
+        <div class="pane-title">
+          <h2>Tic Tac</h2>
+          <button type="button" id="tt-add" class="primary small">+ Countdown</button>
+        </div>
+        <p class="muted small-note tt-intro">Countdowns to anything. Trips with dates get one on their own.</p>
+        <p id="tt-missing" class="muted center" hidden>Tic Tac needs the latest <b>supabase/schema.sql</b>. Run it once in Supabase.</p>
+        <p id="tt-empty" class="muted center" hidden>Nothing to count down to yet. Tap <b>+ Countdown</b> to start one.</p>
+        <div id="tt-list" class="tt-list"></div>
+        <div id="tt-past-wrap" class="tt-more" hidden>
+          <button type="button" id="tt-past-toggle" class="ghost small"></button>
+          <div id="tt-past" class="tt-list" hidden></div>
+        </div>
+        <div id="tt-hidden-wrap" class="tt-more" hidden>
+          <button type="button" id="tt-hidden-toggle" class="ghost small"></button>
+          <p class="muted small-note">Only hidden for you. Tap one to bring it back.</p>
+          <div id="tt-hidden" class="tt-list" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drawer app: Drinks (drinks.js) -->
+    <div id="pane-drinks" class="pane" role="tabpanel" hidden>
+      <div class="pane-scroll">
+        <div class="pane-title">
+          <h2>Drinks</h2>
+          <span class="spacer"></span>
+          <button type="button" id="drinks-refresh" class="ghost small" aria-label="Refresh">↻</button>
+          <button type="button" id="drink-add" class="primary small">+ Drink</button>
+        </div>
+        <p id="drinks-missing" class="muted center" hidden>Drinks needs the latest <b>supabase/schema.sql</b>. Run it once in Supabase.</p>
+        <div id="drinks-tally" class="drinks-tally"></div>
+        <div id="drinks-notes"></div>
+        <p id="drinks-empty" class="muted center" hidden>No drinks yet. Tap <b>+ Drink</b> to log one.</p>
+        <div id="drinks-list" class="drink-list"></div>
+        <button type="button" id="drinks-more" class="ghost small drinks-more" hidden>Show more</button>
+      </div>
+    </div>
+
+    <!-- Drawer app: Sticker (stickers.js) -->
+    <div id="pane-stickers" class="pane" role="tabpanel" hidden>
+      <div class="stickers-head">
+        <div class="pane-title">
+          <h2>Sticker</h2>
+          <span class="spacer"></span>
+          <div id="sticker-views" class="seg-toggle" role="tablist">
+            <button type="button" data-view="map" aria-selected="true">Map</button>
+            <button type="button" data-view="list" aria-selected="false">List</button>
+          </div>
+          <button type="button" id="sticker-add" class="primary small">+ Sticker</button>
+        </div>
+        <p id="stickers-missing" class="muted center" hidden>Sticker needs the latest <b>supabase/schema.sql</b>. Run it once in Supabase.</p>
+        <div id="sticker-filters" class="chips"></div>
+      </div>
+      <div id="stickers-map-wrap">
+        <div id="stickers-map"></div>
+        <p id="stickers-map-note" hidden></p>
+      </div>
+      <div id="stickers-list-wrap" class="pane-scroll" hidden>
+        <p id="stickers-empty" class="muted center" hidden></p>
+        <div id="stickers-list" class="sticker-list"></div>
+      </div>
+    </div>
+
+    <!-- Drawer app: Export (export.js) -->
+    <div id="pane-export" class="pane" role="tabpanel" hidden>
+      <div class="pane-scroll">
+        <div class="pane-title">
+          <h2>Export</h2>
+        </div>
+        <p class="muted small-note ex-intro">Save days from the board as a file to keep.</p>
+        <div id="ex-range" class="seg-toggle" role="tablist">
+          <button type="button" data-exrange="day" aria-selected="true">One day</button>
+          <button type="button" data-exrange="range" aria-selected="false">Range</button>
+        </div>
+        <div class="field-row ex-dates">
+          <label class="field"><span id="ex-from-label">Day</span><input id="ex-from" type="date" /></label>
+          <label id="ex-to-wrap" class="field" hidden>To<input id="ex-to" type="date" /></label>
+        </div>
+        <div id="ex-quick" class="chips ex-quick">
+          <button type="button" class="chip" data-exquick="today">Today</button>
+          <button type="button" class="chip" data-exquick="week">Last 7 days</button>
+          <button type="button" class="chip" data-exquick="month">This month</button>
+          <button type="button" class="chip" data-exquick="year">This year</button>
+        </div>
+        <div id="ex-formats" class="ex-formats">
+          <button type="button" data-exfmt="html" aria-pressed="true"><span class="ex-ico">🌐</span><b>Web page</b><span class="muted">Videos and voice notes play. Opens in any browser, even offline.</span></button>
+          <button type="button" data-exfmt="pdf" aria-pressed="false"><span class="ex-ico">📄</span><b>PDF</b><span class="muted">To print or share. Videos show a still, voice notes a label.</span></button>
+        </div>
+        <p id="ex-summary" class="muted small-note" aria-live="polite"></p>
+        <button type="button" id="ex-go" class="primary ex-go">Export</button>
+        <p id="ex-status" class="small-note" aria-live="polite"></p>
+        <button type="button" id="ex-save" class="primary ex-go" hidden>Save the file</button>
+      </div>
+    </div>
+
     <!-- Dock: the tab bar, with a drawer of more apps above it (swipe up / down) -->
     <div id="dock">
       <button type="button" id="dock-handle" aria-label="More apps" aria-expanded="false"><span></span></button>
@@ -476,6 +574,10 @@
             <button type="button" class="app-tile" data-open="gifts" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="8" width="17" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 12v7.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V12M12 8v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 8c-1.2-2.8-4.6-4.2-5.6-2.4C5.6 7 8.6 8 12 8zm0 0c1.2-2.8 4.6-4.2 5.6-2.4C18.4 7 15.4 8 12 8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Gifts</span><b id="gift-badge" class="tab-badge" hidden></b></button>
             <button type="button" class="app-tile" data-open="pixel" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7" y="7" width="3.5" height="3.5" fill="currentColor"/><rect x="13.5" y="7" width="3.5" height="3.5" fill="currentColor" opacity=".45"/><rect x="10.25" y="10.25" width="3.5" height="3.5" fill="currentColor" opacity=".7"/><rect x="7" y="13.5" width="3.5" height="3.5" fill="currentColor" opacity=".45"/><rect x="13.5" y="13.5" width="3.5" height="3.5" fill="currentColor"/></svg><span>Pixel</span></button>
             <button type="button" class="app-tile" data-open="ideas" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 17.5h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.4.3.6.8.6 1.3v.9h6v-.9c0-.5.2-1 .6-1.3A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7v3.5M10.5 9.5L12 11l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ideas</span></button>
+            <button type="button" class="app-tile" data-open="tictac" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9.5v4l2.6 1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 2.8h5M12 2.8V6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18.4 5.6l1.6 1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Tic Tac</span></button>
+            <button type="button" class="app-tile" data-open="drinks" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 7.5h9.5V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 10h1.8a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2h-1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5.5 7.5a2.5 2.5 0 0 1 2.4-3.2 3 3 0 0 1 5.2-.3 2.4 2.4 0 0 1 3 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 11v6.5M12.5 11v6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Drinks</span></button>
+            <button type="button" class="app-tile" data-open="export" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3.5V9h5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 11.5v6M9.3 14.8L12 17.5l2.7-2.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Export</span></button>
+            <button type="button" class="app-tile" data-open="stickers" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5.5 3.5h13a2 2 0 0 1 2 2V14l-6.5 6.5H5.5a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M20.5 14H16a2 2 0 0 0-2 2v4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 7.2l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="currentColor"/></svg><span>Sticker</span></button>
           </div>
         </div>
       </div>
@@ -948,6 +1050,80 @@
     </form>
   </dialog>
 
+  <!-- Drinks: log / edit a drink -->
+  <dialog id="drink-dialog" class="sheet">
+    <form id="drink-form">
+      <h2 id="drink-title">New drink 🍻</h2>
+      <div id="drink-kinds" class="chips idea-topics"></div>
+      <label class="field">Name
+        <input id="drink-name" type="text" maxlength="120" placeholder="Hazy IPA, Ridge Monte Bello, Negroni…" autocomplete="off" enterkeyhint="done" />
+      </label>
+      <label class="field">Untappd or Vivino link (optional)
+        <input id="drink-url" type="url" inputmode="url" maxlength="500" placeholder="https://…" autocomplete="off" />
+      </label>
+      <div class="field drink-rating-field">
+        <div class="drink-rating-head">
+          <span>Rating</span>
+          <span id="drink-rating-stars" class="drink-stars"></span>
+          <b id="drink-rating-value"></b>
+          <span class="spacer"></span>
+          <button type="button" id="drink-rating-clear" class="ghost small">Clear</button>
+        </div>
+        <input id="drink-rating" type="range" min="0" max="5" step="0.25" value="0" aria-label="Rating, 0 to 5 stars" />
+      </div>
+      <div class="drink-photo-row">
+        <button type="button" id="drink-photo-btn">📷 Label photo</button>
+        <div id="drink-photo-preview" class="drink-photo-preview" hidden>
+          <img id="drink-photo-img" alt="" />
+          <button type="button" id="drink-photo-remove" class="ghost small" aria-label="Remove photo">✕</button>
+        </div>
+      </div>
+      <input id="drink-file" type="file" accept="image/*" hidden />
+      <small id="drink-by" class="muted" hidden></small>
+      <div class="sheet-actions">
+        <button type="button" id="drink-delete" class="ghost danger-text" aria-label="Delete">🗑</button>
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" id="drink-save" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Sticker: add / edit a sticker -->
+  <dialog id="sticker-dialog" class="sheet">
+    <form id="sticker-form">
+      <h2 id="sticker-title">New sticker</h2>
+      <div id="sticker-pick-map" class="sticker-pick-map" hidden></div>
+      <small id="sticker-pin-hint" class="muted"></small>
+      <label class="field">Coordinates
+        <div class="field-inline">
+          <input id="sticker-coords" type="text" inputmode="text" maxlength="500" placeholder="46.0207, 7.7491 or a Google Maps link" autocomplete="off" spellcheck="false" />
+          <button type="button" id="sticker-here" class="small">📍 Here</button>
+        </div>
+      </label>
+      <label class="field">Place (optional)
+        <input id="sticker-place" type="text" maxlength="120" placeholder="Filled in from the map when online" autocomplete="off" />
+      </label>
+      <label class="field">Put up on
+        <input id="sticker-date" type="date" required />
+      </label>
+      <label class="field">Note (optional)
+        <textarea id="sticker-note" rows="2" maxlength="500" placeholder="Which sticker, on what…"></textarea>
+      </label>
+      <div class="field">Status
+        <div id="sticker-statuses" class="chips sticker-statuses"></div>
+        <small id="sticker-since" class="muted" hidden></small>
+      </div>
+      <small id="sticker-by" class="muted" hidden></small>
+      <div class="sheet-actions">
+        <button type="button" id="sticker-delete" class="ghost danger-text" aria-label="Delete">🗑</button>
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Idea box: 🎲 pick one -->
   <dialog id="idea-pick-dialog" class="sheet idea-pick-sheet">
     <form method="dialog">
@@ -957,6 +1133,71 @@
         <button type="button" id="idea-again">🎲 Another</button>
         <span class="spacer"></span>
         <button type="button" id="idea-lets-go" class="primary">Let's do it 🎉</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Tic Tac: add / edit a countdown -->
+  <dialog id="tt-dialog" class="sheet">
+    <form id="tt-form">
+      <h2 id="tt-title">New countdown ⏳</h2>
+      <div id="tt-presets" class="chips"></div>
+      <div class="tt-name-row">
+        <label class="field tt-emoji-field">Emoji
+          <input id="tt-emoji" name="ttemoji" type="text" maxlength="12" placeholder="⏳" autocomplete="off" />
+        </label>
+        <label class="field">Countdown to…
+          <input id="tt-name" name="ttname" type="text" maxlength="80" placeholder="Trip to Lisbon, end of the work day, …" autocomplete="off" enterkeyhint="done" />
+        </label>
+      </div>
+      <div class="field-row">
+        <label class="field"><span id="tt-start-label">Date</span><input id="tt-date" name="ttdate" type="date" /></label>
+        <label class="field">Time (optional)<input id="tt-time" name="tttime" type="time" /></label>
+      </div>
+      <label class="check-field"><input type="checkbox" id="tt-has-end" name="tthasend" /> It has an end (a work day, a weekend…)</label>
+      <div id="tt-end" class="field-row" hidden>
+        <label class="field">Ends on<input id="tt-end-date" name="ttenddate" type="date" /></label>
+        <label class="field">At<input id="tt-end-time" name="ttendtime" type="time" /></label>
+      </div>
+      <label class="field">Repeat
+        <select id="tt-repeat" name="ttrepeat">
+          <option value="none">Doesn't repeat</option>
+          <option value="daily">Every day</option>
+          <option value="weekdays">Monday to Friday</option>
+          <option value="weekly">Every week, on…</option>
+          <option value="monthly">Every month</option>
+          <option value="yearly">Every year</option>
+        </select>
+      </label>
+      <div id="tt-repeat-more" class="tt-repeat-more" hidden>
+        <div id="tt-days" class="chips tt-days" hidden></div>
+        <div class="field-row">
+          <label id="tt-every-field" class="field"><span id="tt-every-label">Every how many?</span><input id="tt-every" name="ttevery" type="number" min="1" max="99" inputmode="numeric" /></label>
+          <label class="field">Until (optional)<input id="tt-until" name="ttuntil" type="date" /></label>
+        </div>
+      </div>
+      <label class="check-field"><input type="checkbox" id="tt-private" name="ttprivate" /> 🔒 Just for me (the other person won't see it)</label>
+      <small id="tt-note" class="muted" hidden></small>
+      <div class="sheet-actions">
+        <button type="button" id="tt-delete" class="ghost danger-text" aria-label="Delete">🗑</button>
+        <button type="button" id="tt-hide" class="ghost small">🙈 Hide for me</button>
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Tic Tac: a trip's countdown -->
+  <dialog id="tt-trip-dialog" class="sheet">
+    <form method="dialog">
+      <h2 id="tt-trip-title"></h2>
+      <p class="muted small-note">This countdown comes from the trip's dates. Change them in Trips.</p>
+      <div class="sheet-actions">
+        <button type="button" id="tt-trip-hide" class="ghost small">🙈 Hide for me</button>
+        <span class="spacer"></span>
+        <button type="button" data-close>Close</button>
+        <button type="button" id="tt-trip-open" class="primary">Open the trip</button>
       </div>
     </form>
   </dialog>

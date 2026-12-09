@@ -1125,3 +1125,165 @@ begin
   alter publication supabase_realtime add table public.ideas;
 exception when duplicate_object then null;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- Drinks (drinks.js): drinks logged by hand (beer / wine / other, with a
+-- name, a label photo and/or an Untappd or Vivino link), plus a beer counter
+-- fed by Untappd. Untappd check-ins aren't stored one by one: the app reports
+-- the profile's total check-ins and every increase since last time adds to
+-- `beers`. The total only ever goes up here, so a stale copy (the Worker
+-- caches per city) can't count the same check-ins twice.
+-- ---------------------------------------------------------------------
+create table if not exists public.drinks (
+  id         bigint generated always as identity primary key,
+  kind       text not null default 'beer' check (kind in ('beer', 'wine', 'other')),
+  name       text check (char_length(name) <= 120),
+  url        text check (char_length(url) <= 500),
+  photo_path text check (char_length(photo_path) <= 200),
+  created_by uuid default auth.uid() references public.members(user_id) on delete set null,
+  created_at timestamptz not null default now()
+);
+-- (a drink logged offline with only a photo arrives before its photo, so no
+-- "name, link or photo" rule here: the app checks that)
+alter table public.drinks drop constraint if exists drinks_check;
+-- 0 to 5 stars in quarters; empty = not rated
+alter table public.drinks add column if not exists rating numeric(3, 2)
+  check (rating between 0 and 5 and rating * 4 = floor(rating * 4));
+
+alter table public.drinks enable row level security;
+
+drop policy if exists "members manage drinks" on public.drinks;
+create policy "members manage drinks"
+  on public.drinks for all to authenticated
+  using (public.is_member())
+  with check (public.is_member());
+
+do $$
+begin
+  alter publication supabase_realtime add table public.drinks;
+exception when duplicate_object then null;
+end $$;
+
+create table if not exists public.drink_untappd (
+  user_id    uuid primary key references public.members(user_id) on delete cascade,
+  last_total integer not null,                -- Untappd's total check-ins when last seen
+  beers      integer not null default 0,      -- new check-ins counted since we started
+  updated_at timestamptz not null default now()
+);
+
+alter table public.drink_untappd enable row level security;
+
+drop policy if exists "members see untappd counts" on public.drink_untappd;
+create policy "members see untappd counts"
+  on public.drink_untappd for select to authenticated
+  using (public.is_member());
+
+-- The first call only remembers the total (counting starts from then).
+create or replace function public.drinks_untappd_seen(p_user uuid, p_total integer)
+returns integer
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  counted integer;
+begin
+  if not public.is_member() then raise exception 'Not a member'; end if;
+  if p_total is null or p_total < 0 then raise exception 'Bad total'; end if;
+  if not exists (select 1 from public.members where user_id = p_user) then raise exception 'Unknown member'; end if;
+  insert into public.drink_untappd as d (user_id, last_total) values (p_user, p_total)
+  on conflict (user_id) do update
+    set beers = d.beers + greatest(excluded.last_total - d.last_total, 0),
+        last_total = greatest(d.last_total, excluded.last_total),
+        updated_at = now()
+  returning d.beers into counted;
+  return counted;
+end $$;
+
+revoke all on function public.drinks_untappd_seen(uuid, integer) from public, anon;
+grant execute on function public.drinks_untappd_seen(uuid, integer) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Sticker (stickers.js): a map of the stickers you've put up together.
+-- One row per sticker: where, when it went up, and whether it's still
+-- there (status, and the day it last changed or was checked).
+-- ---------------------------------------------------------------------
+create table if not exists public.stickers (
+  id         bigint generated always as identity primary key,
+  lat        double precision not null check (lat between -90 and 90),
+  lng        double precision not null check (lng between -180 and 180),
+  placed_on  date not null default current_date,
+  place      text check (char_length(place) <= 120),
+  note       text check (char_length(note) <= 500),
+  status     text not null default 'up' check (status in ('up', 'damaged', 'covered', 'gone')),
+  status_on  date,
+  created_by uuid default auth.uid() references public.members(user_id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.stickers enable row level security;
+
+drop policy if exists "members manage stickers" on public.stickers;
+create policy "members manage stickers"
+  on public.stickers for all to authenticated
+  using (public.is_member())
+  with check (public.is_member());
+
+do $$
+begin
+  alter publication supabase_realtime add table public.stickers;
+exception when duplicate_object then null;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Tic Tac (tictac.js): countdowns. A start, an optional end, and how it
+-- repeats (the next one is worked out in the app, in the time zone "tz"
+-- of whoever made it). private = only its maker sees it. Trips with dates
+-- get a countdown in the app without a row here.
+-- ---------------------------------------------------------------------
+create table if not exists public.countdowns (
+  id           bigint generated always as identity primary key,
+  title        text not null check (char_length(btrim(title)) between 1 and 80),
+  emoji        text check (char_length(emoji) <= 16),
+  starts_at    timestamptz not null,
+  ends_at      timestamptz,
+  tz           text not null default 'UTC' check (char_length(tz) <= 64),
+  repeat       text not null default 'none'
+               check (repeat in ('none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly')),
+  repeat_every smallint not null default 1 check (repeat_every between 1 and 99),
+  repeat_days  smallint[] check (repeat_days <@ array[0, 1, 2, 3, 4, 5, 6]::smallint[]), -- 0 = Sunday
+  repeat_until date,
+  private      boolean not null default false,
+  created_by   uuid default auth.uid() references public.members(user_id) on delete set null,
+  created_at   timestamptz not null default now(),
+  constraint countdown_end check (ends_at is null or ends_at > starts_at)
+);
+
+alter table public.countdowns enable row level security;
+
+drop policy if exists "members manage countdowns" on public.countdowns;
+create policy "members manage countdowns"
+  on public.countdowns for all to authenticated
+  using (public.is_member() and (not private or created_by = auth.uid()))
+  with check (public.is_member() and (not private or created_by = auth.uid()));
+
+do $$
+begin
+  alter publication supabase_realtime add table public.countdowns;
+exception when duplicate_object then null;
+end $$;
+
+-- Countdowns someone hid just for themselves: "c:<countdown id>" or "t:<trip id>"
+create table if not exists public.countdown_hides (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null default auth.uid() references public.members(user_id) on delete cascade,
+  ref        text not null check (char_length(ref) <= 40),
+  created_at timestamptz not null default now(),
+  unique (user_id, ref)
+);
+
+alter table public.countdown_hides enable row level security;
+
+drop policy if exists "own countdown hides" on public.countdown_hides;
+create policy "own countdown hides"
+  on public.countdown_hides for all to authenticated
+  using (public.is_member() and user_id = auth.uid())
+  with check (public.is_member() and user_id = auth.uid());

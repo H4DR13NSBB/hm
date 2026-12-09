@@ -10,6 +10,7 @@
 //   GET    /p/<path>?exp=..&sig=..   the photo itself (signed link, no token)
 //   POST   /resolve {url}            -> {url}  expand a Google Maps short link  Bearer token
 //   GET    /gifs?type=gifs|stickers&q=..&offset=..  -> {results, next}  GIPHY search  Bearer token
+//   GET    /drinks/untappd?user=..[&fresh=1]  -> {profile, checkins, fetched_at}  recent public Untappd check-ins (cached 6 h)  Bearer token
 //   POST   /push/test                -> {sent}  a test notification to your own phones  Bearer token
 //   POST   /push/boop {text}         -> {sent}  a boop (with your message) to the other person's phones  Bearer token
 //   POST   /push/update {v, en, fr}  -> {sent}  "Duo update v" to the other person's phones (ADMIN_NAME only)  Bearer token
@@ -44,7 +45,7 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
     try {
-      if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/p/")) return await view(req, url, env);
+      if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/p/")) return await view(req, url, env, cors);
 
       const user = await authenticate(req, env);
       if (!user) return json({ error: "Not signed in" }, 401, cors);
@@ -71,6 +72,12 @@ export default {
       if (req.method === "GET" && url.pathname === "/gifs") {
         if (!env.GIPHY_KEY) return json({ error: "GIF search isn't set up yet (GIPHY_KEY)" }, 503, cors);
         return json(await searchGifs(url.searchParams, env), 200, cors);
+      }
+
+      if (req.method === "GET" && url.pathname === "/drinks/untappd") {
+        const name = url.searchParams.get("user") || "";
+        if (!/^[A-Za-z0-9_.-]{1,40}$/.test(name)) return json({ error: "Bad username" }, 400, cors);
+        return json(await untappdProfile(name, url.searchParams.has("fresh")), 200, cors);
       }
 
       if (req.method === "POST" && url.pathname === "/push/test") {
@@ -151,7 +158,7 @@ export default {
 
 // ---------- viewing ----------
 // Supports Range requests: iPhone Safari won't play a video without them.
-async function view(req, url, env) {
+async function view(req, url, env, cors = {}) {
   const path = decodeURIComponent(url.pathname.slice(3));
   const exp = Number(url.searchParams.get("exp"));
   const sig = url.searchParams.get("sig") || "";
@@ -169,6 +176,9 @@ async function view(req, url, env) {
     "cache-control": `private, max-age=${exp - now}`,
     "etag": obj.httpEtag,
     "accept-ranges": "bytes",
+    // Export (export.js) reads the bytes with fetch() to put them in the file
+    "access-control-allow-origin": cors["access-control-allow-origin"] || "",
+    "vary": "origin",
   };
   const r = obj.range;
   if (!ranged || !r || req.method === "HEAD") {
@@ -520,3 +530,96 @@ function corsHeaders(req, env) {
 
 const json = (obj, status, headers) =>
   new Response(JSON.stringify(obj), { status, headers: { ...headers, "content-type": "application/json" } });
+
+// ---------------------------------------------------------------------------
+// Drinks: recent check-ins from a public Untappd profile. Untappd no longer
+// hands out API keys, so this reads the profile page (the last few check-ins
+// and the totals). Cached for 6 hours; "fresh" refetches if the copy is
+// over 15 minutes old. A private profile comes back as {private: true}.
+// ---------------------------------------------------------------------------
+const UNTAPPD_TTL = 6 * 60 * 60;
+const UNTAPPD_FRESH = 15 * 60 * 1000; // ↻ refetches only if the copy is older than this
+
+async function untappdProfile(name, fresh) {
+  const key = new Request(`https://drinks.cache/untappd/${name.toLowerCase()}`);
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) {
+    const data = await hit.json();
+    if (!fresh || Date.now() - Date.parse(data.fetched_at) < UNTAPPD_FRESH) return data;
+  }
+  const res = await fetch(`https://untappd.com/user/${encodeURIComponent(name)}`, {
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+      "Accept": "text/html",
+      "Accept-Language": "en",
+    },
+    redirect: "manual",
+  });
+  if (res.status !== 200) {
+    await res.body?.cancel();
+    if (hit) return await hit.json(); // keep showing the last good copy
+    throw new Error(res.status === 404 || (res.status >= 300 && res.status < 400) ? "No Untappd user by that name" : `Untappd answered ${res.status}`);
+  }
+  const data = { ...parseUntappd(await res.text()), user: name, fetched_at: new Date().toISOString() };
+  await cache.put(key, new Response(JSON.stringify(data), {
+    headers: { "content-type": "application/json", "cache-control": `max-age=${UNTAPPD_TTL}` },
+  }));
+  return data;
+}
+
+const unescapeHtml = (s) => String(s ?? "")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&quot;/g, '"').replace(/&apos;|&#039;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ")
+  .replace(/&amp;/g, "&")
+  .replace(/\s+/g, " ").trim();
+const pick = (s, re) => { const m = s.match(re); return m ? m[1] : null; };
+const abs = (href) => (href ? new URL(href, "https://untappd.com").toString() : null);
+
+export function parseUntappd(html) {
+  const info = html.slice(html.indexOf('class="user-info"'), html.indexOf('class="friend-button"'));
+  const stats = {};
+  for (const m of info.matchAll(/<span class="stat">([^<]+)<\/span>\s*<span class="title">([^<]+)<\/span>/g)) {
+    stats[unescapeHtml(m[2]).toLowerCase()] = Number(unescapeHtml(m[1]).replace(/[^\d]/g, "")) || 0;
+  }
+  const profile = {
+    name: unescapeHtml(pick(info, /<h1>([\s\S]*?)<\/h1>/)),
+    username: unescapeHtml(pick(info, /<p class="username">([^<]*)<\/p>/)),
+    avatar: pick(info, /class="user-avatar"[\s\S]*?<img[^>]+src="([^"]+)"/),
+    stats,
+  };
+
+  const checkins = [];
+  const parts = html.split('<div class="checkin">').slice(1);
+  for (const part of parts) {
+    const text = pick(part, /<p class="text"[^>]*>([\s\S]*?)<\/p>/) ?? "";
+    const beer = text.match(/<a href="(\/b\/[^"]+)">([\s\S]*?)<\/a>/);
+    if (!beer) continue;
+    const brewery = text.slice(text.indexOf(beer[0]) + beer[0].length).match(/<a\s+href="([^"]+)">([\s\S]*?)<\/a>/);
+    const venue = text.match(/<a href="(\/v\/[^"]+)">([\s\S]*?)<\/a>/);
+    const link = pick(part, /href="(\/user\/[^"]+\/checkin\/\d+)"/);
+    const comment = pick(part, /class="comment-text"[^>]*>([\s\S]*?)<\/p>/);
+    const rating = Number(pick(part, /data-rating="([\d.]+)"/));
+    const when = pick(part, /class="time[^"]*"[^>]*>([^<]+)</);
+    checkins.push({
+      id: link ? link.split("/").pop() : null,
+      url: abs(link),
+      beer: unescapeHtml(beer[2]),
+      beer_url: abs(beer[1]),
+      label: pick(part, /class="label"[\s\S]*?<img[^>]+src="([^"]+)"/),
+      brewery: brewery ? unescapeHtml(brewery[2]) : null,
+      venue: venue ? unescapeHtml(venue[2]) : null,
+      rating: rating > 0 ? rating : null,
+      serving: unescapeHtml(pick(part, /<p class="serving">[\s\S]*?<span>([^<]*)<\/span>/)) || null,
+      comment: comment ? unescapeHtml(comment) || null : null,
+      photo: pick(part, /class="photo"[\s\S]*?<img[^>]+(?:data-original|src)="([^"]+)"/),
+      badges: [...part.matchAll(/<span class="badge">\s*<img[^>]+src="([^"]+)"[^>]+alt="([^"]*)"/g)]
+        .map((m) => ({ img: m[1], name: unescapeHtml(m[2]) })),
+      at: when && !Number.isNaN(Date.parse(when)) ? new Date(when).toISOString() : null,
+    });
+  }
+  const isPrivate = !checkins.length && /private/i.test(html.slice(html.indexOf('class="user-info"')));
+  return { profile, checkins, private: isPrivate };
+}

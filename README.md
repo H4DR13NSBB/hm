@@ -14,6 +14,10 @@ duo/
 ├── app.js                  all app logic
 ├── lists.js                Lists tab
 ├── ideas.js                Idea box (in the dock drawer)
+├── tictac.js               Tic Tac: countdowns, repeating or not, + one per dated trip (in the dock drawer)
+├── export.js               Export: days of the board as a web page or PDF (in the dock drawer)
+├── drinks.js               Drinks: tally + drinks logged by hand + Untappd check-ins (in the dock drawer)
+├── stickers.js             Sticker: map of the stickers you put up, with their status (in the dock drawer)
 ├── trips.js                Trips tab
 ├── mail.js                 Mail tab (postcards)
 ├── questions.js            Questions tab
@@ -29,7 +33,7 @@ duo/
 ├── ar.js                   AR photos: save something on a photo, scan it to bring it up
 ├── together.js             the bar under the top bar: both clocks + countdown to the next visit
 ├── push.js                 notifications (in Settings)
-├── offline.js              offline Lists/Trips/Ideas: copy saved on the phone + outbox synced when back online
+├── offline.js              offline Lists/Trips/Ideas/Tic Tac/Drinks/Sticker: copy saved on the phone + outbox synced when back online
 ├── changelog.js            "Update N" notes at the top of Settings (add one each push)
 ├── mock-supabase.js        in-browser demo backend (used until config.js has real keys)
 ├── config.js               your Supabase URL + anon key
@@ -70,6 +74,38 @@ duo/
   Your own ideas start with your heart; heart the other person's to say you'd like that too. Ideas you **both** heart
   float to the top. **🎲 Pick one for us** draws one at random from the topic you're looking at (both-hearted ones are
   twice as likely). Tap a card to edit it, delete it, or mark it **We did it**, which puts it away in **Done**.
+- **Tic Tac** (swipe the dock up: **Tic Tac**, `tictac.js`): countdowns to anything, in days / hours / min / sec,
+  with a bar that fills up as the time goes by. The next one up gets the big numbers. **+ Countdown** offers presets
+  (New Year, end of the work day, weekend, Christmas, payday, birthday) or your own: a date, an optional time, and
+  optionally an end (before the start it counts down to the start, then to the end). It can repeat every day, Monday
+  to Friday, on chosen weekdays, or every N weeks / months / years, optionally until a date (the 31st becomes the
+  last day in shorter months). Times belong to the time zone of whoever made it, so the other person sees the same
+  moment ("17:30 (Paris time)"). **🔒 Just for me** keeps one private. Trips with dates get a countdown on their own
+  (to the first thing with a time on day 1, else midnight; during the trip it shows "Day 2 of 5"). Anyone can
+  **🙈 Hide for me** any countdown, trips included; hidden ones wait at the bottom, tap one to bring it back.
+  One-offs that are over move to **Past** after a day. Works offline like Ideas. Needs the latest `supabase/schema.sql`.
+- **Drinks** (swipe the dock up: **Drinks**, `drinks.js`): a tally per person of beers 🍺, wines 🍷 and other drinks 🍹,
+  and a timeline of the latest ones. **+ Drink** logs one by hand: pick beer, wine or other, then a name, a label photo
+  and/or an Untappd or Vivino link (pasting one fills in the type and a name), and a 0–5 star rating (slider, in
+  quarters). Tap a logged drink to edit or delete it. Works offline like Lists and Ideas: logged drinks are kept on the
+  phone, and a label photo picked offline waits there until its drink has reached the server.
+  Untappd check-ins show up on their own, and every new one adds 1 to that person's beers (counting starts the first
+  time Drinks is opened; check-ins aren't stored). Untappd accounts are listed in `ACCOUNTS` at the top of `drinks.js`.
+  Needs the latest `supabase/schema.sql`.
+- **Sticker** (swipe the dock up: **Sticker**, `stickers.js`): a map of the stickers you've put up together, one pin
+  each, coloured by status: ✨ still there, 🩹 damaged, 🙈 covered, 👻 gone (faded). Chips filter by status; **List**
+  shows them newest first. **+ Sticker** opens a small map: tap or drag the pin, tap **📍 Here** (GPS, works offline),
+  or type coordinates (`46.0207, 7.7491`, `46°01'14"N 7°44'57"E` or a Google Maps link). Long-pressing the big map
+  adds one there too. Set the day it went up, an optional place (filled in from OpenStreetMap when online) and note.
+  Tap a pin to edit it, change its status (the day of the change is kept) or mark it **Still there today**. Works
+  offline like Lists: without a connection the map tiles don't load, but typed coordinates save and the pin appears;
+  the place name is looked up once back online. Needs the latest `supabase/schema.sql`.
+- **Export** (swipe the dock up: **Export**, `export.js`): save one day or a range of days from the board as a file.
+  **Web page** makes one self-contained `.html` with every photo, drawing, GIF, voice note and video inside it, so it
+  opens in any browser (even offline, even years later) and the voice notes and videos play. **PDF** lays the same
+  days out on paper and opens the print sheet: pick "Save as PDF" (on iPhone: share › Save to Files); videos show a
+  still frame and voice notes a label there. Big days with videos make big files (a 1-minute video is up to 30 MB).
+  Needs the latest `cloudflare/photos-worker.js` deployed (photo links send CORS headers so the app can read them).
 - **The bar under the top bar** (`together.js`) shows each person's local time (☀️ or 🌙) at either end, and a
   countdown to your next visit in the middle. Tap it to set when you'll see each other (and, optionally, until when).
   The bar fills in from both ends, one colour each, and the two halves meet in the middle when the visit starts;
@@ -178,6 +214,15 @@ Search goes through the `duo-photos` Worker, which holds the GIPHY API key so it
 Get a free key at developers.giphy.com (create an **API** app), then in `cloudflare/`:
 `npx wrangler secret put GIPHY_KEY` and `npx wrangler@4 deploy`. Also rerun `supabase/schema.sql` in the SQL Editor
 (it's safe to run again whenever it changes). The board stores only GIPHY's link, not the file.
+
+### Drinks (Untappd)
+
+Untappd stopped giving out API keys, so the `duo-photos` Worker reads each person's **public** Untappd profile page
+(`GET /drinks/untappd`). That page only shows the last few check-ins and the totals; a private profile shows nothing.
+Results are cached for 6 hours (↻ refetches if the copy is over 15 minutes old), and the phone keeps the last copy
+for offline. The beer counter only stores each profile's total check-ins (`drink_untappd`): each increase adds to
+`beers`, and since the total never goes down there, a stale copy can't count anything twice. If Untappd changes its page layout, `parseUntappd()` in `cloudflare/photos-worker.js` needs updating.
+After changing the Worker: `npx wrangler@4 deploy` in `cloudflare/`.
 
 ## 0. Try it right now (demo mode, no setup)
 

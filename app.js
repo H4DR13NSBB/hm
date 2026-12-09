@@ -14,6 +14,10 @@ import { createWords } from "./words.js";
 import { createPush } from "./push.js";
 import { createPixel } from "./pixel.js";
 import { createIdeas } from "./ideas.js";
+import { createTicTac } from "./tictac.js";
+import { createDrinks } from "./drinks.js";
+import { createStickers } from "./stickers.js";
+import { createExport } from "./export.js";
 import { createAR, drawingPNG } from "./ar.js";
 import { createTogether } from "./together.js";
 import { createOffline, cachedQuery, isNetworkError } from "./offline.js";
@@ -395,6 +399,10 @@ function teardown() {
   gifts.stop();
   ar.stop();
   ideas.stop();
+  tictac.stop();
+  drinks.stop();
+  stickers.stop();
+  exporter.stop();
   lists.stop();
   trips.stop();
   mail.stop();
@@ -1555,6 +1563,7 @@ document.addEventListener("visibilitychange", () => {
   gifts.load();
   lists.load();
   ideas.load();
+  tictac.load();
   trips.load();
   mail.load();
   questions.load();
@@ -1569,6 +1578,7 @@ window.addEventListener("online", () => {
     lists.load();
     trips.load();
     ideas.load();
+    tictac.load();
   }
   mail.load();
   questions.load();
@@ -1580,7 +1590,7 @@ window.addEventListener("online", () => {
 // the dock drawer (Gifts, Pixel, AR photos), which are panes like the tabs
 // ---------------------------------------------------------------------------
 const TABS = ["board", "lists", "trips", "questions", "games", "mail"];
-const APP_PANES = ["gifts", "pixel", "ar", "ideas"];
+const APP_PANES = ["gifts", "pixel", "ar", "ideas", "tictac", "drinks", "stickers", "export"];
 
 function showTab(name) {
   if (!TABS.includes(name) && !APP_PANES.includes(name)) name = "board";
@@ -1642,6 +1652,10 @@ $("app-grid").addEventListener("click", (e) => {
   else if (what === "scan") ar.scan();
   else if (what === "ar") ar.openList();
   else if (what === "ideas") ideas.open();
+  else if (what === "tictac") tictac.open();
+  else if (what === "drinks") drinks.open();
+  else if (what === "stickers") stickers.open();
+  else if (what === "export") exporter.open();
 });
 
 // Apps from the drawer open as panes, like the tabs: the modules call this
@@ -1672,12 +1686,28 @@ const games = createGames({ sb, getMe: () => me, getMembers: () => memberList, c
 const together = createTogether({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast });
 const pixel = createPixel({ toast });
 const ideas = createIdeas({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, offline });
+// Tic Tac: countdowns (trips with dates get one on their own)
+const tictac = createTicTac({
+  sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, offline,
+  openTrip: (id) => { showTab("trips"); trips.openTrip(id); },
+});
+// Untappd check-ins, read by the duo-photos Worker (there's no Untappd API to sign up for any more)
+const drinks = createDrinks({
+  sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, photos, compressImage, offline,
+  fetchUntappd: useR2 ? (user, fresh) => r2("GET", `/drinks/untappd?user=${encodeURIComponent(user)}${fresh ? "&fresh=1" : ""}`) : null,
+});
+const stickers = createStickers({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, offline });
+// Export: days of the board as a web page (media plays) or a PDF
+const exporter = createExport({ sb, getMembers: () => memberList, colorOf, toast, photos });
 // Changes made offline have reached the server: reload to pick up what the other person did meanwhile
 offline.on("synced", () => {
   if (!me) return;
   lists.load();
   trips.load();
   ideas.load();
+  tictac.load();
+  drinks.load();
+  stickers.load();
 });
 // Banner while offline or while changes are waiting to be sent
 function updateOfflineBanner() {
@@ -1688,7 +1718,7 @@ function updateOfflineBanner() {
   const waiting = n ? " " + tr(n > 1 ? "{n} changes waiting." : "1 change waiting.", { n }) : "";
   b.textContent = navigator.onLine
     ? tr(n > 1 ? "Syncing {n} changes…" : "Syncing 1 change…", { n })
-    : tr("Offline: Lists, Trips, Ideas and Pixel still work. Changes sync when you're back online.") + waiting;
+    : tr("Offline: Lists, Trips, Ideas, Tic Tac, Drinks, Sticker and Pixel still work. Changes sync when you're back online.") + waiting;
 }
 offline.on("status", updateOfflineBanner);
 updateOfflineBanner();

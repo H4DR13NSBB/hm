@@ -79,6 +79,19 @@ const TABLES = {
     fields: ["topic", "body", "note", "url", "hearts"], required: ["body"],
     defaults: { topic: "other", note: null, url: null, hearts: [], done_at: null },
   },
+  countdowns: {
+    key: "duo-demo-countdowns", by: "created_by",
+    editable: ["title", "emoji", "starts_at", "ends_at", "tz", "repeat", "repeat_every", "repeat_days", "repeat_until", "private"],
+    fields: ["title", "emoji", "starts_at", "ends_at", "tz", "repeat", "repeat_every", "repeat_days", "repeat_until", "private"],
+    required: ["title", "starts_at"],
+    defaults: { emoji: null, ends_at: null, tz: "UTC", repeat: "none", repeat_every: 1, repeat_days: null, repeat_until: null, private: false },
+  },
+  countdown_hides: { key: "duo-demo-countdown-hides", editable: [], by: "user_id", fields: ["ref"], required: ["ref"], defaults: {} },
+  stickers: {
+    key: "duo-demo-stickers", editable: ["lat", "lng", "placed_on", "place", "note", "status", "status_on"], by: "created_by",
+    fields: ["lat", "lng", "placed_on", "place", "note", "status", "status_on"], required: ["lat", "lng"],
+    defaults: { placed_on: null, place: null, note: null, status: "up", status_on: null },
+  },
   postcards: {
     key: "duo-demo-postcards", editable: [], by: "from_id",
     fields: ["to_id", "stamp", "front_image", "front_text", "front_bg", "back_image", "back_text", "back_bg",
@@ -207,6 +220,32 @@ function seed() {
       idea(4, a, "app", "A shared playlist that changes with the weather", [a]),
       idea(5, a, "food", "Try making ramen from scratch", [a]),
       idea(6, b, "date", "Pottery class", [b], { done_at: ago(2000) }),
+    ]);
+  }
+  if (!localStorage.getItem(TABLES.stickers.key)) {
+    const st = (id, by, lat, lng, placed_on, place, status, extra = {}) => ({
+      id, lat, lng, placed_on, place, note: null, status, status_on: null, created_by: by.id, created_at: ago(5000 - id * 300), ...extra,
+    });
+    save("stickers", [
+      st(1, a, 38.7139, -9.1335, "2026-09-12", "Castelo de São Jorge, Lisbon", "up", { note: "On the lamp post by the gate" }),
+      st(2, b, 38.7037, -9.1785, "2026-09-13", "LX Factory, Lisbon", "damaged", { status_on: "2026-11-02" }),
+      st(3, a, 46.0207, 7.7491, "2026-02-20", "Zermatt", "gone", { status_on: "2026-10-01", note: "Ski lift pole" }),
+      st(4, b, 38.7192, -9.1328, "2026-09-14", "Miradouro da Senhora do Monte", "up"),
+    ]);
+  }
+  if (!localStorage.getItem(TABLES.countdowns.key)) {
+    const now = new Date();
+    const at = (d, h = 0, m = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, h, m).toISOString();
+    const cd = (id, by, title, emoji, starts_at, extra = {}) => ({
+      id, title, emoji, starts_at, ends_at: null, tz: TIMEZONE, repeat: "none", repeat_every: 1, repeat_days: null,
+      repeat_until: null, private: false, created_by: by.id, created_at: ago(5000 - id * 300), ...extra,
+    });
+    const fri = -((now.getDay() + 2) % 7); // this week's Friday (or today)
+    save("countdowns", [
+      cd(1, a, "New Year", "🎆", new Date(now.getFullYear() + 1, 0, 1).toISOString(), { repeat: "yearly" }),
+      cd(2, a, "End of the work day", "💼", at(-7, 9), { ends_at: at(-7, 17, 30), repeat: "weekdays" }),
+      cd(3, b, "Weekend", "🍹", at(fri - 7, 18), { ends_at: at(fri - 4), repeat: "weekly", repeat_days: [5] }),
+      cd(4, b, "Dentist", "🦷", at(3, 10, 15), { private: true }),
     ]);
   }
   if (!localStorage.getItem(TABLES.gifts.key)) {
@@ -353,7 +392,8 @@ export function createMockClient() {
     return filters.every(([op, col, val]) =>
       op === "eq" ? row[col] === val :
       op === "in" ? val.includes(row[col]) :
-      op === "gte" ? row[col] >= val : true);
+      op === "gte" ? row[col] >= val :
+      op === "lte" ? row[col] <= val : true);
   }
 
   function makeRow(table, id, p) {
@@ -408,6 +448,8 @@ export function createMockClient() {
     if (table === "gifts") return row.from_id === me() && !row.opened_at;  // take back unopened boxes
     if (table === "gift_contents") return false;
     if (table === "ar_photos") return row.author_id === me(); // only your own
+    if (table === "countdowns") return !row.private || row.created_by === me();
+    if (table === "countdown_hides") return row.user_id === me();
     return true;
   }
 
@@ -435,6 +477,9 @@ export function createMockClient() {
       let data = all.filter((r) => matches(r, q.filters));
       // like RLS: you see what you sent, and what was sent to you once it has arrived
       if (q.table === "postcards") data = data.filter((c) => c.from_id === me() || (c.to_id === me() && isDelivered(c)));
+      // private countdowns only for their maker; hides only your own
+      if (q.table === "countdowns") data = data.filter((c) => !c.private || c.created_by === me());
+      if (q.table === "countdown_hides") data = data.filter((h) => h.user_id === me());
       // gift boxes: yours, and ones for you from their day; what's inside only once opened
       if (q.table === "gifts") data = data.filter((g) => g.from_id === me() || (g.to_id === me() && g.day <= today()));
       if (q.table === "gift_contents") {
@@ -493,6 +538,7 @@ export function createMockClient() {
       eq(col, val) { q.filters.push(["eq", col, val]); return builder; },
       in(col, vals) { q.filters.push(["in", col, vals]); return builder; },
       gte(col, val) { q.filters.push(["gte", col, val]); return builder; },
+      lte(col, val) { q.filters.push(["lte", col, val]); return builder; },
       order(col, { ascending = true } = {}) { q.order = [col, ascending]; return builder; },
       limit(n) { q.limit = n; return builder; },
       single() { q.single = true; return builder; },

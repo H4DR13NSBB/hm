@@ -10,6 +10,44 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 29,
+    date: "2026-12-08",
+    en: [
+      "Tic Tac ⏳ in the drawer: countdowns to anything (New Year, the end of the work day, the weekend, a birthday…), down to the second",
+      "Give it an end and it counts down to the start, then to the end. Make it repeat every day, Monday to Friday, on chosen weekdays, or every N weeks / months / years, until a date if you like",
+      "Trips with dates get a countdown on their own. Hide any countdown just for you, or keep one 🔒 just for you",
+    ],
+    fr: [
+      "Tic Tac ⏳ dans le tiroir : des comptes à rebours pour tout (le Nouvel An, la fin de la journée de travail, le week-end, un anniversaire…), à la seconde près",
+      "Donne-lui une fin et il compte jusqu'au début, puis jusqu'à la fin. Fais-le se répéter tous les jours, du lundi au vendredi, certains jours de la semaine, ou toutes les N semaines / mois / années, jusqu'à une date si tu veux",
+      "Les voyages avec des dates ont leur compte à rebours tout seuls. Cache n'importe lequel juste pour toi, ou garde-en un 🔒 rien que pour toi",
+    ],
+  },
+  {
+    v: 28,
+    date: "2026-12-08",
+    en: [
+      "Sticker ✨ in the drawer: a map of every sticker you've put up together. Add one with + Sticker (tap the map, use 📍 Here or type coordinates) or long-press the map, and set the day it went up",
+      "Later, mark each one as still there, damaged, covered or gone. Works offline too: type the coordinates and the pin shows up on the map",
+    ],
+    fr: [
+      "Sticker ✨ dans le tiroir : une carte de tous les stickers que vous avez collés ensemble. Ajoute-en un avec + Sticker (touche la carte, utilise 📍 Ici ou tape des coordonnées) ou reste appuyé sur la carte, et indique le jour où il a été collé",
+      "Plus tard, marque chacun comme toujours là, abîmé, recouvert ou disparu. Marche aussi hors ligne : tape les coordonnées et l'épingle apparaît sur la carte",
+    ],
+  },
+  {
+    v: 27,
+    date: "2026-12-08",
+    en: [
+      "Drinks 🍻 in the drawer: log what you drink with + Drink (beer, wine or other, with a name, a photo of the label or an Untappd / Vivino link, and 0 to 5 stars) and see how many of each you've each had. Works offline too",
+      "Hadrien's Untappd check-ins show up there too, and each new one counts as a beer",
+    ],
+    fr: [
+      "Boissons 🍻 dans le tiroir : note ce que tu bois avec + Boisson (bière, vin ou autre, avec un nom, une photo de l'étiquette ou un lien Untappd / Vivino, et de 0 à 5 étoiles) et vois combien vous en avez bu chacun. Marche aussi hors ligne",
+      "Les check-ins Untappd de Hadrien s'y affichent aussi, et chaque nouveau compte comme une bière",
+    ],
+  },
+  {
     v: 26,
     date: "2026-12-08",
     en: [

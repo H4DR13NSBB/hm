@@ -37,7 +37,7 @@ const HOUR_PX = 56;
 // Card gradients to pick from, as hues: rose, coral, amber, lime, green, teal, blue, purple
 const HUES = [345, 15, 35, 75, 130, 175, 215, 270];
 // Older trips without a picked colour keep the one derived from their id
-const hueOf = (t) => t.hue ?? (t.id * 67) % 360;
+export const hueOf = (t) => t.hue ?? (t.id * 67) % 360;
 const LEAFLET_JS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
 const LEAFLET_CSS = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
 
@@ -165,7 +165,7 @@ function geocode(query, near) {
   return p.catch(() => null);
 }
 /** Street address at a point ("84 Rua de Belém, Lisbon"), or null. */
-function reverseGeocode(lat, lng) {
+export function reverseGeocode(lat, lng) {
   const run = async () => {
     const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&lat=${lat}&lon=${lng}`,
       { headers: { "Accept-Language": "en" } });
@@ -181,6 +181,24 @@ function reverseGeocode(lat, lng) {
   return p.catch(() => null);
 }
 
+// Leaflet (the map library) is loaded the first time a map is shown. Also used by stickers.js.
+let leafletPromise = null;
+export function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  leafletPromise ??= new Promise((resolve, reject) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet";
+    css.href = LEAFLET_CSS;
+    document.head.append(css);
+    const s = document.createElement("script");
+    s.src = LEAFLET_JS;
+    s.onload = resolve;
+    s.onerror = () => { leafletPromise = null; reject(new Error(tr("Couldn't load the map"))); };
+    document.head.append(s);
+  });
+  return leafletPromise;
+}
+
 // =============================================================================
 // `offline` (offline.js) keeps a copy on the phone and an outbox, so trips work offline.
 export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMapsLink, offline }) {
@@ -192,7 +210,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
   let currentId = null;
   let segment = "plan";
   let channel = null, clockTimer = null;
-  let map = null, mapLayer = null, mapFittedFor = null, leafletPromise = null;
+  let map = null, mapLayer = null, mapFittedFor = null;
   let ttDay = null; // day shown in the timetable
 
   let savedSeg = null;
@@ -673,22 +691,6 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
   }
 
   // ----- Map -----
-  function loadLeaflet() {
-    if (window.L) return Promise.resolve();
-    leafletPromise ??= new Promise((resolve, reject) => {
-      const css = document.createElement("link");
-      css.rel = "stylesheet";
-      css.href = LEAFLET_CSS;
-      document.head.append(css);
-      const s = document.createElement("script");
-      s.src = LEAFLET_JS;
-      s.onload = resolve;
-      s.onerror = () => { leafletPromise = null; reject(new Error(tr("Couldn't load the map"))); };
-      document.head.append(s);
-    });
-    return leafletPromise;
-  }
-
   async function renderMap(t) {
     const pinned = entriesOf(t.id).filter((e) => e.lat != null && e.lng != null);
     const missing = entriesOf(t.id).length - pinned.length;
@@ -1195,5 +1197,5 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     render();
   });
 
-  return { start, stop, load, onShow };
+  return { start, stop, load, onShow, openTrip };
 }
