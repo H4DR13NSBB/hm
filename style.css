@@ -751,7 +751,8 @@ button.small { min-height: 36px; padding: 0 14px; font-size: .9rem; }
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);
   margin: max(16px, env(safe-area-inset-top)) auto auto;
-  padding: 16px;
+  padding: 14px;
+  overflow-x: hidden;
   border: 1px solid var(--border);
   border-radius: 20px;
   background: var(--surface);
@@ -759,12 +760,15 @@ button.small { min-height: 36px; padding: 0 14px; font-size: .9rem; }
   overflow-y: auto;
 }
 .sheet::backdrop { background: rgba(0, 0, 0, .35); }
-.sheet form { display: grid; gap: 12px; }
+.sheet form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .sheet h2 { margin: 0; font-size: 1.2rem; }
 .field { display: grid; gap: 5px; font-size: .85rem; color: var(--muted); min-width: 0; }
-.field input, .field select, .field textarea { color: var(--text); }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.field-inline { display: flex; gap: 8px; align-items: center; }
+.field input, .field select, .field textarea { color: var(--text); min-width: 0; max-width: 100%; }
+.sheet .field input, .sheet .field select { padding-inline: 10px; }
+.sheet .field select { text-overflow: ellipsis; }
+.field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; }
+.field-inline { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.field-inline input { flex: 1; min-width: 0; }
 select {
   font: inherit;
   font-size: max(16px, 1rem);
@@ -777,6 +781,7 @@ select {
   min-height: 46px;
 }
 input[type="date"], input[type="time"], input[type="datetime-local"] { min-height: 46px; }
+.pin-status span { min-width: 0; overflow-wrap: anywhere; }
 .pin-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .85rem; min-height: 24px; }
 .pin-status button { min-height: 28px; padding: 0 8px; }
 .check-field { display: flex; gap: 10px; align-items: center; font-size: .9rem; }
