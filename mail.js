@@ -4,13 +4,18 @@
 // takes 2 to 15 days to arrive. The delivery date is picked by the database
 // (see postcard_post() in schema.sql), so nobody can choose it or peek early:
 // the recipient simply can't read the row until it has arrived.
+// Works offline: the mailbox is saved on the phone, and a postcard written
+// offline (photos and all) waits on the phone and is posted once there's a
+// connection. Its 2 to 15 days start from then.
 // =============================================================================
 
 import { tr, locale } from "./i18n.js";
+import { cachedQuery, kvGet, kvSet, isNetworkError } from "./offline.js";
 
 const $ = (id) => document.getElementById(id);
 const DAY = 86_400_000;
 const POLL_MS = 60_000; // arrivals aren't a database event, so check now and then
+const RETRY_MS = 30_000; // postcards waiting to be posted: try again this often
 
 export const STAMPS = [
   { id: "heart",  emoji: "💌", label: tr("Love"),       value: "1.20", color: "#d9506a" },
@@ -164,8 +169,9 @@ function cardEl(m, { frontOnly = false, hint = false } = {}) {
  * @param deps.toast          (message) => void
  * @param deps.photos         photo storage helper from app.js (upload / remove / urls)
  * @param deps.compressImage  (file) => { blob, aspect }
+ * @param deps.openMaker      () => void, opens the Card maker (its picture comes back through useFront)
  */
-export function createMail({ sb, getMe, getMembers, toast, photos, compressImage }) {
+export function createMail({ sb, getMe, getMembers, toast, photos, compressImage, openMaker }) {
   const cards = new Map();      // id -> postcards row (only ones we're allowed to see)
   const announced = new Set();  // inbox ids we've already told the user about
   let channel = null, pollTimer = 0;
@@ -173,6 +179,12 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
   let loaded = false;
   let seg = "inbox";
   let draft = null;
+  // Postcards written offline, oldest first, kept on the phone (photos as blobs):
+  // { key, queued_at, to_id, stamp, custom, front: { blob, text, bg }, back: {...} }
+  let outbox = [];
+  let outboxUser = null;
+  let posting = null, retryTimer = 0;
+  const outboxUrls = new Map(); // blob -> object URL, for showing waiting cards
 
   try { if (localStorage.getItem("duo-mail-seg") === "sent") seg = "sent"; } catch {}
 
@@ -183,15 +195,15 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
   const visible = (c) => c.from_id === meId() || (c.to_id === meId() && delivered(c));
   const inbox = () => [...cards.values()].filter((c) => c.to_id === meId() && delivered(c))
     .sort((a, b) => b.delivers_at.localeCompare(a.delivers_at));
-  const sent = () => [...cards.values()].filter((c) => c.from_id === meId())
-    .sort((a, b) => b.sent_at.localeCompare(a.sent_at));
+  const sent = () => [...outbox.map(waitingRow).reverse(), ...[...cards.values()].filter((c) => c.from_id === meId())
+    .sort((a, b) => b.sent_at.localeCompare(a.sent_at))];
 
   const model = (c) => ({
     front: { img: c.front_image, text: c.front_text, bg: c.front_bg },
     back: { img: c.back_image, text: c.back_text, bg: c.back_bg },
     stamp: c.stamp !== "custom" ? c.stamp
       : { emoji: c.stamp_emoji, label: c.stamp_label, value: c.stamp_value, color: c.stamp_color, img: c.stamp_image },
-    toName: nameOf(c.to_id), postmark: c.sent_at,
+    toName: nameOf(c.to_id), postmark: c.waiting ? null : c.sent_at, // not stamped until posted
   });
 
   async function loadImages(root) {
@@ -205,6 +217,7 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
 
   // ---------- lifecycle ----------
   async function start() {
+    await loadOutbox();
     await load();
     channel = sb.channel("mail")
       .on("postgres_changes", { event: "*", schema: "public", table: "postcards" }, (p) => {
@@ -216,12 +229,18 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
       })
       .subscribe();
     pollTimer = setInterval(load, POLL_MS);
+    postWaiting();
   }
 
   function stop() {
     if (channel) sb.removeChannel(channel);
     channel = null;
     clearInterval(pollTimer);
+    clearTimeout(retryTimer);
+    outbox = [];
+    outboxUser = null;
+    for (const u of outboxUrls.values()) URL.revokeObjectURL(u);
+    outboxUrls.clear();
     cards.clear();
     announced.clear();
     inTransit = 0;
@@ -234,12 +253,16 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
 
   async function load() {
     if (!meId()) return;
+    const me = meId();
+    // the saved copy when offline
     const [c, t] = await Promise.all([
-      sb.from("postcards").select("*").order("sent_at", { ascending: false }),
-      sb.rpc("mail_in_transit"),
+      cachedQuery(`${me}:mail`, () => sb.from("postcards").select("*").order("sent_at", { ascending: false })),
+      cachedQuery(`${me}:mail-transit`, () => sb.rpc("mail_in_transit")),
     ]);
+    if (me !== meId()) return;
     if (c.error) {
-      if (!loaded) toast(tr("Couldn't load the mailbox: ") + c.error.message);
+      if (!loaded && !c.cached) toast(tr("Couldn't load the mailbox: ") + c.error.message);
+      if (!loaded) render(); // still show the postcards waiting to be posted
       return;
     }
     cards.clear();
@@ -248,7 +271,105 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     announce();
     loaded = true;
     render();
+    postWaiting();
   }
+
+  // ---------- postcards waiting for a connection ----------
+  const outboxKey = () => `${outboxUser}:mail-outbox`;
+  const saveOutbox = () => (outboxUser ? kvSet(outboxKey(), outbox) : Promise.resolve());
+
+  async function loadOutbox() {
+    const me = meId();
+    outboxUser = me;
+    const saved = await kvGet(`${me}:mail-outbox`);
+    if (outboxUser === me) outbox = Array.isArray(saved) ? saved : [];
+  }
+
+  const blobUrl = (b) => {
+    if (!b) return null;
+    if (!outboxUrls.has(b)) outboxUrls.set(b, URL.createObjectURL(b));
+    return outboxUrls.get(b);
+  };
+  const forgetUrls = (q) => {
+    for (const b of [q.front.blob, q.back.blob, q.custom?.blob]) {
+      if (b && outboxUrls.has(b)) { URL.revokeObjectURL(outboxUrls.get(b)); outboxUrls.delete(b); }
+    }
+  };
+
+  /** A waiting postcard, shaped like a postcards row so it shows in Sent. */
+  const waitingRow = (q) => ({
+    id: q.key, waiting: true, from_id: meId(), to_id: q.to_id, stamp: q.stamp,
+    sent_at: q.queued_at, delivers_at: "9999-12-31T00:00:00Z", read_at: null,
+    front_image: blobUrl(q.front.blob), front_text: q.front.text, front_bg: q.front.bg,
+    back_image: blobUrl(q.back.blob), back_text: q.back.text, back_bg: q.back.bg,
+    ...(q.custom && {
+      stamp_emoji: q.custom.emoji, stamp_label: q.custom.label, stamp_value: q.custom.value,
+      stamp_color: q.custom.color, stamp_image: blobUrl(q.custom.blob),
+    }),
+  });
+
+  /** Upload the photos and post it. Throws on failure (photos already uploaded are removed). */
+  async function post(q) {
+    const uploaded = [];
+    try {
+      const up = async (blob) => {
+        if (!blob) return null;
+        const path = await photos.upload(meId(), blob);
+        uploaded.push(path);
+        return path;
+      };
+      const front_image = await up(q.front.blob);
+      const back_image = await up(q.back.blob);
+      const stamp_image = q.custom ? await up(q.custom.blob) : null;
+      const { data, error } = await sb.from("postcards").insert({
+        to_id: q.to_id,
+        stamp: q.stamp,
+        ...(q.custom && {
+          stamp_emoji: q.custom.emoji, stamp_label: q.custom.label,
+          stamp_value: q.custom.value, stamp_color: q.custom.color, stamp_image,
+        }),
+        front_image, front_text: q.front.text, front_bg: q.front.bg,
+        back_image, back_text: q.back.text, back_bg: q.back.bg,
+      }).select().single();
+      if (error) throw error;
+      cards.set(data.id, data);
+      return data;
+    } catch (err) {
+      uploaded.forEach((p) => photos.remove(p).catch(() => {}));
+      throw err;
+    }
+  }
+
+  /** Post the waiting postcards, oldest first. Stops at the first network error and retries later. */
+  function postWaiting() {
+    if (posting || !outbox.length || !navigator.onLine || !meId() || outboxUser !== meId()) return posting;
+    const me = meId();
+    posting = (async () => {
+      while (outbox.length && navigator.onLine && meId() === me) {
+        const q = outbox[0];
+        try {
+          await post(q);
+          toast(tr("Posted! It's on its way to {name} 📮", { name: nameOf(q.to_id) }));
+        } catch (err) {
+          if (isNetworkError(err)) break;
+          toast(tr("Couldn't post it: ") + (err.message ?? err));
+        }
+        if (meId() !== me) break;
+        outbox = outbox.filter((o) => o !== q);
+        forgetUrls(q);
+        await saveOutbox();
+        render();
+      }
+    })().finally(() => {
+      posting = null;
+      clearTimeout(retryTimer);
+      if (outbox.length && meId()) retryTimer = setTimeout(postWaiting, RETRY_MS);
+    });
+    return posting;
+  }
+
+  window.addEventListener("online", () => postWaiting());
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") postWaiting(); });
 
   /** "You've got mail" for postcards that landed while the app was open. */
   function announce() {
@@ -295,7 +416,8 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     const isInbox = c.to_id === meId();
     const b = el("button", "mail-item");
     b.type = "button";
-    b.style.setProperty("--tilt", `${(((c.id * 37) % 7) - 3) * 0.6}deg`);
+    const n = typeof c.id === "number" ? c.id : Number(c.id.slice(-4)) || 0; // waiting cards have a text key
+    b.style.setProperty("--tilt", `${(((n * 37) % 7) - 3) * 0.6}deg`);
 
     const thumb = el("div", "mail-thumb");
     const card = cardEl(model(c), { frontOnly: true });
@@ -306,6 +428,10 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     if (isInbox) {
       if (!c.read_at) { b.classList.add("unread"); thumb.append(el("span", "mail-new", tr("New"))); }
       meta.append(el("b", "", tr("From {name}", { name: nameOf(c.from_id) })), el("span", "muted", tr("Arrived {date}", { date: fmtDate(c.delivers_at) })));
+    } else if (c.waiting) {
+      card.classList.add("in-transit");
+      thumb.append(el("span", "pc-ribbon", tr("📮 Not posted yet")));
+      meta.append(el("b", "", tr("To {name}", { name: nameOf(c.to_id) })), el("span", "muted", tr("Waiting for a connection")));
     } else if (!delivered(c)) {
       card.classList.add("in-transit");
       thumb.append(el("span", "pc-ribbon", tr("🚚 In the post")));
@@ -345,7 +471,11 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
 
     const isInbox = c.to_id === meId();
     const n = daysInPost(c);
-    $("pc-viewer-meta").textContent = isInbox
+    viewing = c.waiting ? c.id : null;
+    $("pc-viewer-unsend").hidden = !c.waiting;
+    $("pc-viewer-meta").textContent = c.waiting
+      ? tr("To {name} · not posted yet: it goes in the post as soon as this phone is back online", { name: nameOf(c.to_id) })
+      : isInbox
       ? tr(n > 1 ? "From {name} · posted {sent} · arrived {arrived} ({n} days in the post)" : "From {name} · posted {sent} · arrived {arrived} (1 day in the post)",
         { name: nameOf(c.from_id), sent: fmtDate(c.sent_at), arrived: fmtDate(c.delivers_at), n })
       : delivered(c)
@@ -355,6 +485,19 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     $("pc-viewer").showModal();
     if (isInbox && !c.read_at) markRead(c);
   }
+
+  let viewing = null; // key of the waiting postcard open in the viewer
+  $("pc-viewer-unsend").addEventListener("click", async () => {
+    const q = outbox.find((o) => o.key === viewing);
+    if (!q) return $("pc-viewer").close();
+    if (posting && outbox[0] === q) return toast(tr("Too late, it's being posted right now."));
+    if (!confirm(tr("Don't send this postcard? It will be thrown away."))) return;
+    outbox = outbox.filter((o) => o !== q);
+    forgetUrls(q);
+    await saveOutbox();
+    $("pc-viewer").close();
+    render();
+  });
 
   async function markRead(c) {
     c.read_at = new Date().toISOString();
@@ -404,7 +547,9 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
   }
   const draftIsEmpty = () => !draft || [draft.front, draft.back].every((s) => !s.blob && !s.text.trim());
 
-  $("mail-write").addEventListener("click", () => {
+  $("mail-write").addEventListener("click", () => openCompose());
+
+  function openCompose() {
     const to = recipient();
     if (!to) return toast(tr("There's nobody to send a postcard to yet."));
     draft ??= newDraft();
@@ -417,6 +562,25 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     renderStamps();
     renderSide();
     $("pc-compose").showModal();
+  }
+
+  /** A picture from the Card maker becomes the front of the postcard being written (or of a new one). */
+  async function useFront(blob) {
+    if (!recipient()) return toast(tr("There's nobody to send a postcard to yet."));
+    const { blob: small } = await compressImage(blob);
+    draft ??= newDraft();
+    const s = draft.front;
+    if (s.img) URL.revokeObjectURL(s.img);
+    s.blob = small;
+    s.img = URL.createObjectURL(small);
+    draft.side = "front";
+    if ($("pc-compose").open) $("pc-compose").close();
+    openCompose();
+  }
+
+  $("pc-maker").addEventListener("click", () => {
+    $("pc-compose").close(); // keeps the draft
+    openMaker?.();
   });
 
   function refreshPreview() {
@@ -445,6 +609,7 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
       : tr("Dear {name},", { name: recipient()?.display_name ?? tr("you") }) + "\n…";
     $("pc-photo").textContent = s.blob ? tr("📷 Change photo") : tr("📷 Add photo");
     $("pc-photo-remove").hidden = !s.blob;
+    $("pc-maker").hidden = draft.side !== "front";
     $("pc-swatches").replaceChildren(...SWATCHES.map((c) => {
       const b = el("button", "swatch");
       b.type = "button";
@@ -576,45 +741,51 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     }
     if (!confirm(tr("Post this to {name}?\nIt will take somewhere between 2 and 15 days to arrive, and once it's in the post you can't get it back.", { name: to.display_name }))) return;
 
-    const btn = $("pc-send");
-    btn.disabled = true;
-    btn.textContent = tr("Posting…");
-    const uploaded = [];
-    try {
-      const up = async (s) => {
-        if (!s.blob) return null;
-        const path = await photos.upload(meId(), s.blob);
-        uploaded.push(path);
-        return path;
-      };
-      const front_image = await up(front);
-      const back_image = await up(back);
-      const stamp_image = custom ? await up(custom) : null;
-      const { data, error } = await sb.from("postcards").insert({
-        to_id: to.user_id,
-        stamp: draft.stamp,
-        ...(custom && {
-          stamp_emoji: custom.emoji.trim() || null, stamp_label: custom.label.trim() || null,
-          stamp_value: custom.value.trim() || null, stamp_color: custom.color, stamp_image,
-        }),
-        front_image, front_text: front.text.trim() || null, front_bg: front.bg,
-        back_image, back_text: back.text.trim() || null, back_bg: back.bg,
-      }).select().single();
-      if (error) throw error;
-      cards.set(data.id, data);
+    const q = {
+      key: `q${Date.now()}`,
+      queued_at: new Date().toISOString(),
+      to_id: to.user_id,
+      stamp: draft.stamp,
+      custom: custom && {
+        emoji: custom.emoji.trim() || null, label: custom.label.trim() || null,
+        value: custom.value.trim() || null, color: custom.color, blob: custom.blob,
+      },
+      front: { blob: front.blob, text: front.text.trim() || null, bg: front.bg },
+      back: { blob: back.blob, text: back.text.trim() || null, bg: back.bg },
+    };
+    const done = (msg) => {
       discardDraft();
       $("pc-compose").close();
       seg = "sent";
       render();
-      toast(tr("Posted! It's on its way to {name} 📮", { name: to.display_name }));
+      toast(msg);
+    };
+    /** Offline (or the connection dropped): keep it on the phone and post it later. */
+    const keep = async () => {
+      outbox.push(q);
+      await saveOutbox();
+      done(navigator.onLine && outbox.length > 1
+        ? tr("It goes in the post right after the postcards still waiting 📮")
+        : tr("No connection: it's saved on this phone and goes in the post as soon as you're back online 📮"));
+      if (navigator.onLine && outbox.length > 1) postWaiting();
+      else { clearTimeout(retryTimer); retryTimer = setTimeout(postWaiting, RETRY_MS); }
+    };
+    if (!navigator.onLine || outbox.length) return keep(); // behind the ones already waiting
+
+    const btn = $("pc-send");
+    btn.disabled = true;
+    btn.textContent = tr("Posting…");
+    try {
+      await post(q);
+      done(tr("Posted! It's on its way to {name} 📮", { name: to.display_name }));
     } catch (err) {
-      uploaded.forEach((p) => photos.remove(p).catch(() => {}));
-      toast(tr("Couldn't post it: ") + (err.message ?? err));
+      if (isNetworkError(err)) await keep();
+      else toast(tr("Couldn't post it: ") + (err.message ?? err));
     } finally {
       btn.disabled = false;
       btn.textContent = tr("Post it 📮");
     }
   });
 
-  return { start, stop, load, onShow: render };
+  return { start, stop, load, onShow: render, useFront };
 }

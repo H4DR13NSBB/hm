@@ -5,10 +5,10 @@
 // the app can't start offline. (Supabase data requests are never cached here.)
 // It also shows push notifications (sent by the duo-photos Worker).
 
-const CACHE = "duo-v30";
+const CACHE = "duo-v37";
 const CDN_CACHE = "duo-cdn-v1";
 const CDN_HOSTS = ["cdn.jsdelivr.net", "cdnjs.cloudflare.com", "fonts.googleapis.com", "fonts.gstatic.com"];
-const SHELL = ["./", "index.html", "style.css", "app.js", "config.js", "mock-supabase.js", "i18n.js", "i18n-fr.js", "lists.js", "trips.js", "mail.js", "questions.js", "questions-data.js", "questions-fr.js", "games.js", "changelog.js", "sketch.js", "drawing.js", "media.js", "gifts.js", "ar.js", "words.js", "words-data.js", "push.js", "pixel.js", "ideas.js", "tictac.js", "drinks.js", "export.js", "stickers.js", "together.js", "offline.js", "manifest.webmanifest", "icons/icon-180.png"];
+const SHELL = ["./", "index.html", "style.css", "app.js", "config.js", "mock-supabase.js", "i18n.js", "i18n-fr.js", "lists.js", "trips.js", "routes.js", "mail.js", "questions.js", "questions-data.js", "questions-fr.js", "games.js", "changelog.js", "sketch.js", "drawing.js", "media.js", "gifts.js", "ar.js", "words.js", "words-data.js", "push.js", "pixel.js", "ideas.js", "tictac.js", "drinks.js", "export.js", "cardmaker.js", "stickers.js", "together.js", "offline.js", "manifest.webmanifest", "icons/icon-180.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

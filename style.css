@@ -1479,6 +1479,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { min-heigh
 @keyframes arrive { from { transform: translateY(40px) rotate(-6deg) scale(.9); opacity: 0; } }
 #pc-viewer-meta { margin: 0; max-width: 520px; font-size: .9rem; opacity: .85; }
 .viewer-hint { margin: 0; font-size: .78rem; opacity: .5; }
+#pc-viewer-unsend { color: #fff; background: rgba(255, 255, 255, .15); border-color: transparent; }
 #pc-viewer-close {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
@@ -2801,6 +2802,83 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { min-heigh
 }
 #sticker-here { white-space: nowrap; flex: none; }
 
+/* ---------- Card maker (cardmaker.js) ---------- */
+.cm-eras { margin: 0 0 8px; }
+.cm-eras button {
+  flex: 1 1 0; min-width: 0; min-height: 52px; padding: 6px 4px; border-radius: 14px;
+  display: grid; align-content: center; justify-items: center; gap: 1px; line-height: 1.15;
+}
+.cm-eras button b { font-size: .98rem; }
+.cm-eras button span { font-size: .74rem; font-weight: 500; opacity: .8; }
+.cm-blurb { margin: 0 0 12px; }
+.cm-stage { position: relative; margin-bottom: 16px; }
+#cm-canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 1.4; border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.14);
+}
+.cm-shuffle { position: absolute; right: 8px; top: 8px; background: rgba(255,255,255,.85); border-color: transparent; font-size: 1rem; }
+.cm-shuffle[hidden] { display: none; }
+.cm-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin-top: 12px; }
+.cm-photo { position: relative; aspect-ratio: 1; }
+.cm-photo.unused .cm-photo-pick { opacity: .4; }
+.cm-photo-pick { width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 10px; overflow: hidden; position: relative; display: block; }
+.cm-photo-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cm-photo-n {
+  position: absolute; left: 4px; top: 4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: rgba(0,0,0,.6); color: #fff; font-size: .7rem; font-weight: 700; line-height: 18px; text-align: center;
+}
+.cm-photo-x {
+  position: absolute; right: -6px; top: -6px; width: 24px; height: 24px; min-height: 0; padding: 0;
+  border-radius: 50%; font-size: 1rem; line-height: 1; display: grid; place-items: center;
+  background: var(--text); color: var(--bg); border-color: var(--surface);
+}
+.cm-photo-add { aspect-ratio: 1; min-height: 0; padding: 0; border-radius: 10px; border-style: dashed; color: var(--accent); font-size: .85rem; font-weight: 600; }
+.cm-hint { margin: 8px 0 14px; }
+.cm-fields { display: grid; gap: 12px; margin-bottom: 18px; }
+.cm-opt .field-label { margin-bottom: 6px; }
+.cm-opt .chips { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
+.cm-colours { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.cm-colour { position: relative; width: 52px; height: 52px; }
+.cm-colour-btn {
+  width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 14px;
+  background: var(--sw); border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--border);
+}
+.cm-colour-btn[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--accent); }
+/* the colour picker */
+.cm-picker { display: grid; gap: 12px; margin: 0 0 14px; padding: 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+.cm-sv {
+  position: relative; height: 170px; border-radius: 10px; touch-action: none; cursor: crosshair;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue, red));
+}
+.cm-hue {
+  position: relative; height: 26px; border-radius: 13px; touch-action: none; cursor: pointer;
+  background: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00);
+}
+.cm-sv-dot, .cm-hue-dot {
+  position: absolute; width: 26px; height: 26px; border-radius: 50%; transform: translate(-50%, -50%);
+  border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.3); pointer-events: none;
+}
+.cm-hue-dot { top: 50%; }
+.cm-picker-done { justify-self: end; }
+.cm-colour-add { height: 52px; min-height: 0; padding: 0 14px; border-radius: 14px; border-style: dashed; color: var(--accent); font-weight: 600; font-size: .85rem; }
+.cm-presets { margin-bottom: 4px; }
+.cm-ink .chip { height: 52px; border-radius: 14px; }
+.cm-dir { margin-top: 12px; }
+.cm-check { justify-self: start; display: inline-flex; align-items: center; gap: 10px; padding: 0 16px 0 8px; font-size: .95rem; }
+.cm-check-box { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; font-weight: 700; background: var(--border); color: var(--muted); }
+.cm-check.on .cm-check-box { background: var(--accent); color: var(--accent-text); }
+.cm-actions { display: grid; gap: 8px; }
+
+/* Print: just the card, at real A6 size, with a hairline to cut along */
+#cm-print-sheet { display: none; }
+@media print {
+  html.cm-printing, html.cm-printing body { height: auto; overflow: visible; background: #fff; }
+  html.cm-printing body > :not(#cm-print-sheet) { display: none !important; }
+  html.cm-printing #cm-print-sheet { display: block; padding-top: 10mm; }
+  #cm-print-sheet img { display: block; width: 148mm; height: 105mm; margin: 0 auto; outline: .2mm solid #bbb; }
+  #cm-print-sheet p { text-align: center; font: 9pt system-ui, sans-serif; color: #888; margin: 4mm 0 0; }
+}
+
 /* ---------- Tic Tac (countdowns) ---------- */
 .tt-intro { margin: -4px 0 14px; }
 .tt-list { display: grid; gap: 10px; }
@@ -2892,3 +2970,61 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { min-heigh
 .tt-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; overflow: visible; }
 .tt-days[hidden] { display: none; }
 .tt-days .chip { min-width: 0; min-height: 40px; padding: 0 2px; font-size: .82rem; }
+
+/* ---------- Trips > Routes (Transitous search) ---------- */
+.rt-form { display: grid; gap: 8px; margin-bottom: 12px; }
+.rt-places { position: relative; display: grid; gap: 6px; padding-right: 44px; }
+.rt-swap { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 1.2rem; border: 1px solid var(--border); background: var(--surface); }
+.rt-swap:active { transform: translateY(-50%) scale(.94); }
+.rt-ac { position: relative; min-width: 0; }
+.rt-sugg {
+  position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px);
+  margin: 0; padding: 4px; list-style: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .14);
+}
+.rt-sugg-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px;
+  border: 0; border-radius: 10px; background: transparent; text-align: left;
+}
+.rt-sugg-item:active { transform: none; background: var(--bg); }
+.rt-sugg-text { display: grid; min-width: 0; line-height: 1.25; }
+.rt-sugg-text b, .rt-sugg-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-sugg-text b { font-weight: 600; font-size: .95rem; }
+.rt-sugg-text small { font-size: .78rem; }
+.rt-when { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px; }
+.rt-when select, .rt-when input { min-height: 46px; padding-left: 10px; padding-right: 8px; min-width: 0; }
+.rt-go { justify-self: stretch; }
+.rt-status { margin: 8px 0; font-size: .9rem; }
+.rt-status:empty { display: none; }
+.rt-more { display: block; margin: 0 auto 8px; }
+.rt-card { margin-bottom: 8px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
+.rt-card.open { border-color: var(--text); }
+.rt-card-head {
+  display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px 10px;
+  width: 100%; min-height: 0; padding: 12px; border: 0; border-radius: 0; background: transparent; text-align: left;
+}
+.rt-card-head:active { transform: none; }
+.rt-times { font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rt-meta { font-size: .82rem; text-align: right; }
+.rt-pills { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.rt-pill { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .76rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.rt-t { font-variant-numeric: tabular-nums; }
+.rt-t sup { font-size: .65em; margin-left: 1px; }
+.rt-t.late { color: var(--error); }
+.rt-detail { padding: 0 12px 12px; border-top: 1px solid var(--border); }
+.rt-leg { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.rt-leg-body { flex: 1; min-width: 0; border-left: 4px solid var(--line); padding-left: 10px; display: grid; gap: 4px; }
+.rt-stop { font-size: .9rem; overflow-wrap: anywhere; }
+.rt-stop .rt-t { display: inline-block; min-width: 3.2em; font-weight: 600; }
+.rt-stop b { font-weight: 600; }
+.rt-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .8rem; }
+.rt-walk, .rt-change { font-size: .8rem; margin-top: 8px; padding-left: 14px; }
+.rt-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.rt-credit a { color: inherit; }
+/* Routes app: "Add to which trip?" */
+.route-trip-list { display: grid; gap: 8px; margin: 4px 0 8px; }
+.route-trip-list .trip-card { margin: 0; }
+.route-trip-list .trip-card.fits { box-shadow: 0 0 0 3px var(--accent); }
+.route-new-trip { justify-self: start; }
+#routes-app .rt { padding-bottom: 16px; }

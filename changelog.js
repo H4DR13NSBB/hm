@@ -10,6 +10,26 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 30,
+    date: "2026-12-08",
+    en: [
+      "Draw & Guess works offline: draw and send without a connection, it goes out as soon as you're back online. Guessing works offline too",
+      "Postcards can be written offline: they wait on your phone (📮 Not posted yet, in Sent) and go in the post once you're back online. Changed your mind? Open it and tap Don't send it",
+      "The mailbox is saved on the phone, so it still opens offline (photos need a connection)",
+      "Card maker 🎞️ in the drawer: vintage postcards from your photos. 1930s giant letters with a photo inside each one, 1970s photochrome colours, or a 2000s multi-view with the place down the side",
+      "Save the card as an image to get it printed (A6, 300 dpi), print it at real size to cut out, or send it as a Duo postcard. Also from ✨ Card maker on the front of a postcard",
+      "Routes 🚆: search trains, buses and ferries across Europe (Transitous) and add the journey to a trip's plan, as one entry or one per leg. In each trip and in the drawer",
+    ],
+    fr: [
+      "Dessine et devine marche hors ligne : dessine et envoie sans connexion, ça part dès que tu retrouves le réseau. Deviner marche aussi hors ligne",
+      "Les cartes postales peuvent s'écrire hors ligne : elles attendent sur ton téléphone (📮 Pas encore postée, dans Envoyées) et partent à la poste dès que la connexion revient. Changé d'avis ? Ouvre-la et touche Ne pas l'envoyer",
+      "La boîte aux lettres est gardée sur le téléphone, elle s'ouvre même hors ligne (les photos ont besoin de la connexion)",
+      "Cartes vintage 🎞️ dans le tiroir : des cartes postales rétro avec tes photos. Grosses lettres des années 30 avec une photo dans chacune, couleurs photochrome des années 70, ou multivues des années 2000 avec le lieu sur le côté",
+      "Enregistre la carte en image pour la faire imprimer (A6, 300 dpi), imprime-la à taille réelle pour la découper, ou envoie-la comme carte Duo. Aussi depuis ✨ Cartes vintage sur le recto d'une carte",
+      "Trajets 🚆 : cherche trains, bus et ferries partout en Europe (Transitous) et ajoute le trajet au plan d'un voyage, en une entrée ou une par étape. Dans chaque voyage et dans le tiroir",
+    ],
+  },
+  {
     v: 29,
     date: "2026-12-08",
     en: [

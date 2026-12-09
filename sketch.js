@@ -3,9 +3,12 @@
 // on the drawing pad; the other watches it being drawn again, stroke by stroke,
 // and guesses. Each drawing is one row in `sketches`, holding the pen strokes
 // rather than an image, so either of you can put it on today's board later.
+// Works offline: drawings are saved on the phone, and a drawing sent (or a
+// guess made) offline goes through the outbox (offline.js).
 // =============================================================================
 
 import { paintFitted, packStrokes } from "./drawing.js";
+import { remapRows } from "./offline.js";
 import { tr } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
@@ -47,8 +50,9 @@ const isRight = (guess, word) => {
  * @param deps.openDraw    (onSave(strokes), { prompt, saveLabel }) => void, the drawing pad
  * @param deps.pinToBoard  (strokes, caption) => Promise<boolean>
  * @param deps.onChange    () => void, when the "your turn" count may have changed
+ * @param deps.offline     outbox + saved copy, so drawings work offline (offline.js)
  */
-export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, pinToBoard, onChange }) {
+export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, pinToBoard, onChange, offline }) {
   const rows = new Map();  // id -> sketches row
   let channel = null;
   let missing = false;     // table not created yet (schema.sql not re-run)
@@ -86,7 +90,7 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
   }
 
   async function load() {
-    const { data, error } = await sb.from("sketches").select("*").order("id");
+    const { data, error } = await offline.select("sketches");
     missing = !!error && /does not exist|schema cache|unknown table/i.test(error.message);
     if (error && !missing) toast(tr("Couldn't load drawings: ") + error.message);
     if (!error) {
@@ -95,6 +99,14 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
     }
     render();
   }
+
+  // A drawing sent offline reached the server: switch to its real id
+  offline.on("inserted", (temp, row) => {
+    if (!rows.has(temp)) return;
+    remapRows(rows, temp, row);
+    if (openId === temp) openId = row.id;
+    render();
+  });
 
   async function refetch(id) {
     const { data } = await sb.from("sketches").select("*").eq("id", id).maybeSingle();
@@ -107,7 +119,9 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
   const other = () => getMembers().find((m) => m.user_id !== meId());
   const nameOf = (id) => getMembers().find((m) => m.user_id === id)?.display_name ?? "?";
   const complete = (r) => Array.isArray(r.strokes) && Array.isArray(r.guesses); // not waiting on refetch
-  const newest = () => [...rows.values()].filter(complete).sort((a, b) => b.id - a.id);
+  // newest first (drawings sent offline have a temporary negative id, so go by date)
+  const newest = () => [...rows.values()].filter(complete)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id);
   const toGuess = () => newest().filter((r) => r.status === "guessing" && r.guesser_id === meId());
   const myTurns = () => (missing ? 0 : toGuess().length);
   const tries = (r) => r.guesses.length;
@@ -314,18 +328,11 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
     replay = requestAnimationFrame(step);
   }
 
-  async function update(r, patch) {
-    const before = { ...r };
+  /** Saved right away on screen; sent now, or once back online (offline.js). */
+  function update(r, patch) {
     Object.assign(r, patch);
     render();
-    const { error } = await sb.from("sketches").update(patch).eq("id", r.id);
-    if (error) {
-      Object.assign(r, before);
-      render();
-      toast(tr("Couldn't save: ") + error.message);
-      return false;
-    }
-    return true;
+    offline.update("sketches", { id: r.id }, patch);
   }
 
   $("sk-guess").addEventListener("submit", async (e) => {
@@ -338,7 +345,7 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
     if (!right && r.guesses.some((g) => norm(g) === norm(guess))) return toast(tr("You tried that one already."));
     if (navigator.vibrate) navigator.vibrate(right ? [20, 60, 20] : 10);
     if (!right) $("sk-guess-input").focus();
-    await update(r, {
+    update(r, {
       guesses: [...r.guesses, guess],
       ...(right && { status: "guessed", finished_at: new Date().toISOString() }),
     });
@@ -400,16 +407,17 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
     });
   }
 
-  async function send(word, strokes, guesserId) {
+  function send(word, strokes, guesserId) {
     const packed = packStrokes(strokes);
     if (JSON.stringify(packed).length > MAX_STROKES_JSON) return toast(tr("That drawing is too detailed to send. Try a simpler one."));
-    const { data, error } = await sb.from("sketches")
-      .insert({ word, strokes: packed, guesser_id: guesserId })
-      .select().single();
-    if (error) return toast(tr("Couldn't send: ") + error.message);
-    rows.set(data.id, data);
+    // offline it waits on the phone and goes out when there's a connection
+    const row = offline.insert("sketches", { word, strokes: packed, guesser_id: guesserId },
+      { drawer_id: meId(), guesses: [], status: "guessing", pinned: false, finished_at: null });
+    rows.set(row.id, row);
     render();
-    toast(tr("Sent to {name} ✉️", { name: nameOf(guesserId) }));
+    toast(navigator.onLine
+      ? tr("Sent to {name} ✉️", { name: nameOf(guesserId) })
+      : tr("Saved on this phone: it goes to {name} when you're back online ✉️", { name: nameOf(guesserId) }));
   }
 
   $("sk-draw").addEventListener("click", () => {

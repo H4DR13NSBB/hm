@@ -16,6 +16,7 @@ duo/
 ├── ideas.js                Idea box (in the dock drawer)
 ├── tictac.js               Tic Tac: countdowns, repeating or not, + one per dated trip (in the dock drawer)
 ├── export.js               Export: days of the board as a web page or PDF (in the dock drawer)
+├── cardmaker.js            Card maker: vintage postcard fronts (1930s / 1970s / 2000s) to print or send in Mail (in the dock drawer)
 ├── drinks.js               Drinks: tally + drinks logged by hand + Untappd check-ins (in the dock drawer)
 ├── stickers.js             Sticker: map of the stickers you put up, with their status (in the dock drawer)
 ├── trips.js                Trips tab
@@ -105,6 +106,15 @@ duo/
   opens in any browser (even offline, even years later) and the voice notes and videos play. **PDF** lays the same
   days out on paper and opens the print sheet: pick "Save as PDF" (on iPhone: share › Save to Files); videos show a
   still frame and voice notes a label there. Big days with videos make big files (a 1-minute video is up to 30 MB).
+- **Card maker** (swipe the dock up: **Card maker**, `cardmaker.js`, or **✨ Card maker** on the front of a postcard):
+  vintage postcard fronts from your own photos. **1930s** puts the place in giant linen-card letters with a photo inside
+  them (one photo runs through the whole word, several go one per letter); **1970s** gives one photo soft focus and
+  saturated photochrome colours, a scalloped or white border and a script caption; **2000s** lays out up to 6 photos
+  with the place name down the side, on a background of 1 to 3 colours (the system colour picker; with 2 or 3, a
+  gradient top to bottom, left to right, diagonal or from the centre) or a quick pick. Everything is drawn on a canvas at 1750 × 1250 px (A6 at 300 dpi). **Save image** shares / downloads a JPEG
+  for a photo shop or the PostCard Creator app, **Print** prints it at real size to cut out, and **Send as a Duo
+  postcard** puts it on the front of a postcard in Mail. The draft (photos too) stays on the phone, nothing is uploaded.
+  Fonts (Bowlby One, Lobster, Yellowtail, Anton) come from Google Fonts and are cached for offline use.
   Needs the latest `cloudflare/photos-worker.js` deployed (photo links send CORS headers so the app can read them).
 - **The bar under the top bar** (`together.js`) shows each person's local time (☀️ or 🌙) at either end, and a
   countdown to your next visit in the middle. Tap it to set when you'll see each other (and, optionally, until when).

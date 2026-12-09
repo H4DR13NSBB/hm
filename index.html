@@ -173,6 +173,7 @@
           <button type="button" data-seg="plan">Plan</button>
           <button type="button" data-seg="day">Timetable</button>
           <button type="button" data-seg="ideas">Ideas</button>
+          <button type="button" data-seg="routes">Routes</button>
           <button type="button" data-seg="map">Map</button>
           <button type="button" data-seg="packing">Packing</button>
           <button type="button" data-seg="money">Money</button>
@@ -531,6 +532,16 @@
       </div>
     </div>
 
+    <!-- Drawer app: Routes (routes.js, the same search as a trip's Routes tab) -->
+    <div id="pane-routes" class="pane" role="tabpanel" hidden>
+      <div class="pane-scroll">
+        <div class="pane-title">
+          <h2>Routes</h2>
+        </div>
+        <div id="routes-app"></div>
+      </div>
+    </div>
+
     <!-- Drawer app: Export (export.js) -->
     <div id="pane-export" class="pane" role="tabpanel" hidden>
       <div class="pane-scroll">
@@ -563,6 +574,37 @@
       </div>
     </div>
 
+    <!-- Drawer app: Card maker (cardmaker.js) -->
+    <div id="pane-cardmaker" class="pane" role="tabpanel" hidden>
+      <div class="pane-scroll">
+        <div class="pane-title">
+          <h2>Card maker</h2>
+          <button type="button" id="cm-clear" class="ghost small">New card</button>
+        </div>
+        <div id="cm-eras" class="seg-toggle cm-eras" role="tablist">
+          <button type="button" data-era="1930" aria-selected="true"><b>1930s</b><span>Big letters</span></button>
+          <button type="button" data-era="1970" aria-selected="false"><b>1970s</b><span>Photochrome</span></button>
+          <button type="button" data-era="2000" aria-selected="false"><b>2000s</b><span>Multi-view</span></button>
+        </div>
+        <p id="cm-blurb" class="muted small-note cm-blurb"></p>
+        <div class="cm-stage">
+          <canvas id="cm-canvas" width="1750" height="1250" aria-label="Postcard preview"></canvas>
+          <button type="button" id="cm-shuffle" class="icon-btn small cm-shuffle" aria-label="Shuffle the clouds and colours" title="Shuffle the clouds and colours">🎲</button>
+        </div>
+        <div class="field-label">Photos</div>
+        <div id="cm-photos" class="cm-photos"></div>
+        <p id="cm-photo-hint" class="muted small-note cm-hint"></p>
+        <div id="cm-fields" class="cm-fields"></div>
+        <div class="cm-actions">
+          <button type="button" id="cm-save" class="primary">Save image</button>
+          <button type="button" id="cm-print">Print</button>
+          <button type="button" id="cm-use">Send as a Duo postcard 📮</button>
+        </div>
+        <p class="muted small-note">1750 × 1250 px, the size of an A6 postcard (148 × 105 mm) at 300 dpi. Any photo shop can print it as a postcard, or open it in the PostCard Creator app. Print gives you one at real size to cut out.</p>
+      </div>
+    </div>
+    <input id="cm-file" type="file" accept="image/*" multiple hidden />
+
     <!-- Dock: the tab bar, with a drawer of more apps above it (swipe up / down) -->
     <div id="dock">
       <button type="button" id="dock-handle" aria-label="More apps" aria-expanded="false"><span></span></button>
@@ -574,9 +616,11 @@
             <button type="button" class="app-tile" data-open="gifts" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="8" width="17" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 12v7.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V12M12 8v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 8c-1.2-2.8-4.6-4.2-5.6-2.4C5.6 7 8.6 8 12 8zm0 0c1.2-2.8 4.6-4.2 5.6-2.4C18.4 7 15.4 8 12 8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Gifts</span><b id="gift-badge" class="tab-badge" hidden></b></button>
             <button type="button" class="app-tile" data-open="pixel" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="7" y="7" width="3.5" height="3.5" fill="currentColor"/><rect x="13.5" y="7" width="3.5" height="3.5" fill="currentColor" opacity=".45"/><rect x="10.25" y="10.25" width="3.5" height="3.5" fill="currentColor" opacity=".7"/><rect x="7" y="13.5" width="3.5" height="3.5" fill="currentColor" opacity=".45"/><rect x="13.5" y="13.5" width="3.5" height="3.5" fill="currentColor"/></svg><span>Pixel</span></button>
             <button type="button" class="app-tile" data-open="ideas" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 17.5h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.4.3.6.8.6 1.3v.9h6v-.9c0-.5.2-1 .6-1.3A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7v3.5M10.5 9.5L12 11l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ideas</span></button>
+            <button type="button" class="app-tile" data-open="routes" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="5.5" y="2.5" width="13" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 10.5h13M9.5 5.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="14" r="1.1" fill="currentColor"/><circle cx="15" cy="14" r="1.1" fill="currentColor"/><path d="M8.5 17.5L6 21.5M15.5 17.5l2.5 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Routes</span></button>
             <button type="button" class="app-tile" data-open="tictac" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 9.5v4l2.6 1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.5 2.8h5M12 2.8V6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18.4 5.6l1.6 1.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Tic Tac</span></button>
             <button type="button" class="app-tile" data-open="drinks" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 7.5h9.5V19a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 10h1.8a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2h-1.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5.5 7.5a2.5 2.5 0 0 1 2.4-3.2 3 3 0 0 1 5.2-.3 2.4 2.4 0 0 1 3 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 11v6.5M12.5 11v6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Drinks</span></button>
             <button type="button" class="app-tile" data-open="export" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3.5V9h5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 11.5v6M9.3 14.8L12 17.5l2.7-2.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Export</span></button>
+            <button type="button" class="app-tile" data-open="cardmaker" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="15" y="7.5" width="4" height="4.5" rx=".6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 9h6M5.5 12h6M5.5 15h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>Card maker</span></button>
             <button type="button" class="app-tile" data-open="stickers" tabindex="-1"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5.5 3.5h13a2 2 0 0 1 2 2V14l-6.5 6.5H5.5a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M20.5 14H16a2 2 0 0 0-2 2v4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 7.2l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="currentColor"/></svg><span>Sticker</span></button>
           </div>
         </div>
@@ -592,7 +636,7 @@
           <span>Lists</span>
         </button>
         <button type="button" role="tab" data-tab="trips" aria-selected="false">
-          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="5.5" y="2.5" width="13" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 10.5h13M9.5 5.5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="14" r="1.1" fill="currentColor"/><circle cx="15" cy="14" r="1.1" fill="currentColor"/><path d="M8.5 17.5L6 21.5M15.5 17.5l2.5 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 11.5a9 8 0 0 1 18 0q-1.5-1.6-3-0 -1.5-1.6-3 0 -1.5-1.6-3 0 -1.5-1.6-3 0 -1.5-1.6-3 0 -1.5-1.6-3 0z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 3.5c-1.8 2-2.9 4.8-3 8M12 3.5c1.8 2 2.9 4.8 3 8M12 11.5v8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4 20.5c2.5-1 5-1 8 0s5.5 1 8 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <span>Trips</span>
         </button>
         <button type="button" role="tab" data-tab="questions" aria-selected="false">
@@ -857,6 +901,18 @@
     </form>
   </dialog>
 
+  <!-- Routes app: which trip a journey goes in -->
+  <dialog id="route-trip-dialog" class="sheet">
+    <form method="dialog">
+      <h2 tabindex="-1" autofocus>Add to which trip?</h2>
+      <div id="route-trip-list" class="route-trip-list"></div>
+      <div class="sheet-actions">
+        <span class="spacer"></span>
+        <button type="button" data-close>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Trip: expense -->
   <dialog id="expense-dialog" class="sheet">
     <form id="expense-form">
@@ -899,6 +955,7 @@
       <div class="side-row">
         <button type="button" id="pc-photo" class="small">📷 Add photo</button>
         <button type="button" id="pc-photo-remove" class="ghost small danger-text" hidden>Remove photo</button>
+        <button type="button" id="pc-maker" class="ghost small">✨ Card maker</button>
       </div>
       <textarea id="pc-text" rows="3" class="hand-input"></textarea>
       <div id="pc-swatches" class="swatches"></div>
@@ -932,6 +989,7 @@
     <div class="viewer-body">
       <div id="pc-viewer-card" class="viewer-card"></div>
       <p id="pc-viewer-meta"></p>
+      <button type="button" id="pc-viewer-unsend" class="ghost" hidden>Don't send it</button>
       <p class="viewer-hint">Tap the card to flip it over</p>
     </div>
   </dialog>

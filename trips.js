@@ -5,6 +5,7 @@
 
 import { tr, locale } from "./i18n.js";
 import { remapRows } from "./offline.js";
+import { createRoutes } from "./routes.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,7 +32,7 @@ function bookingState(e) {
 // These have a departure and an arrival; everything else just a duration
 const TRAVEL = new Set(["flight", "train", "transport"]);
 const CURRENCIES = ["USD", "CHF"];
-const SEGMENTS = ["plan", "day", "ideas", "map", "packing", "money"];
+const SEGMENTS = ["plan", "day", "ideas", "routes", "map", "packing", "money"];
 // Timetable: pixels per hour
 const HOUR_PX = 56;
 // Card gradients to pick from, as hues: rose, coral, amber, lime, green, teal, blue, purple
@@ -201,7 +202,7 @@ export function loadLeaflet() {
 
 // =============================================================================
 // `offline` (offline.js) keeps a copy on the phone and an outbox, so trips work offline.
-export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMapsLink, offline }) {
+export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMapsLink, offline, transitFetch }) {
   const trips = new Map();
   const entries = new Map();
   const expenses = new Map();
@@ -216,6 +217,22 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
   let savedSeg = null;
   try { savedSeg = localStorage.getItem("duo-trip-seg"); } catch {}
   if (SEGMENTS.includes(savedSeg)) segment = savedSeg;
+
+  // Routes tab: a journey found there is added to the open trip's plan
+  const routes = createRoutes({
+    toast, transitFetch,
+    save: (rows) => (trips.has(currentId) ? { outside: addEntries(currentId, rows) } : null),
+  });
+  /** Adds plan entries to a trip; true if some fall outside its dates. */
+  function addEntries(tid, rows) {
+    for (const row of rows) {
+      const data = offline.insert("trip_entries", { ...row, trip_id: tid, created_by: getMe().id });
+      entries.set(data.id, data);
+    }
+    render();
+    const days = tripDays(trips.get(tid));
+    return rows.some((r) => !days.includes(r.day));
+  }
 
   // ---------- lifecycle ----------
   async function start() {
@@ -321,9 +338,9 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     const upcoming = all.filter((t) => t.end_date && t.end_date >= today).sort((a, b) => a.start_date.localeCompare(b.start_date));
     const past = all.filter((t) => t.end_date && t.end_date < today).sort((a, b) => b.start_date.localeCompare(a.start_date));
     const ideas = all.filter((t) => !t.start_date).sort((a, b) => a.created_at.localeCompare(b.created_at));
-    const out = upcoming.map(card);
-    if (ideas.length) out.push(el("h3", "trips-subhead", tr("Trip ideas")), ...ideas.map(card));
-    if (past.length) out.push(el("h3", "trips-subhead", tr("Past trips")), ...past.map(card));
+    const out = upcoming.map((t) => card(t));
+    if (ideas.length) out.push(el("h3", "trips-subhead", tr("Trip ideas")), ...ideas.map((t) => card(t)));
+    if (past.length) out.push(el("h3", "trips-subhead", tr("Past trips")), ...past.map((t) => card(t)));
     $("trip-cards").replaceChildren(...out);
     $("trips-empty").hidden = all.length > 0;
     const now = nowCard(all.filter((t) => t.start_date && t.start_date <= today && t.end_date >= today));
@@ -368,7 +385,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     return box;
   }
 
-  function card(t) {
+  function card(t, onClick = () => openTrip(t.id)) {
     const b = el("button", "trip-card");
     b.type = "button";
     b.style.setProperty("--hue", hueOf(t));
@@ -377,7 +394,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     top.append(el("span", "trip-card-name", t.name));
     if (badge) top.append(el("span", "trip-badge", badge));
     b.append(top, el("div", "trip-card-sub", [t.destination, tripDates(t)].filter(Boolean).join(" · ")));
-    b.addEventListener("click", () => openTrip(t.id));
+    b.addEventListener("click", onClick);
     return b;
   }
 
@@ -407,6 +424,11 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       body.scrollTop = top;
     }
     else if (segment === "ideas") body.replaceChildren(...renderIdeas(t));
+    else if (segment === "routes") {
+      // Same element every time: leave it in place so typing and results survive live updates
+      const v = routes.view(t);
+      if (body.firstElementChild !== v || body.childElementCount !== 1) body.replaceChildren(v);
+    }
     else if (segment === "packing") body.replaceChildren(...renderPacking(t));
     else if (segment === "money") body.replaceChildren(...renderMoney(t));
     else if (segment === "map") renderMap(t);
@@ -1197,5 +1219,48 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     render();
   });
 
-  return { start, stop, load, onShow, openTrip };
+  // ---------- "Add to which trip?" (the Routes app in the dock) ----------
+  let pickResolve = null;
+  /** Asks which trip the journey goes in (or makes a new one), adds it there. */
+  function saveToPickedTrip(rows) {
+    const day = rows[0]?.day;
+    const today = localToday();
+    const coming = [...trips.values()].filter((t) => !t.end_date || t.end_date >= today);
+    // Trips the journey's day falls in first, then by date, trip ideas last
+    const fits = (t) => t.start_date && t.start_date <= day && day <= t.end_date;
+    coming.sort((a, b) => fits(b) - fits(a) || (a.start_date ?? "9999").localeCompare(b.start_date ?? "9999"));
+    const choose = (tid) => {
+      const done = pickResolve;
+      pickResolve = null;
+      $("route-trip-dialog").close();
+      done({ outside: addEntries(tid, rows), name: trips.get(tid)?.name ?? "" });
+    };
+    const out = coming.map((t) => {
+      const c = card(t, () => choose(t.id));
+      if (fits(t)) c.classList.add("fits");
+      return c;
+    });
+    const last = rows.at(-1);
+    const newBtn = el("button", "small route-new-trip", tr("+ New trip for this journey"));
+    newBtn.type = "button";
+    newBtn.addEventListener("click", () => {
+      const dest = last.title.split(" → ").at(-1);
+      const t = offline.insert("trips", {
+        name: dest.slice(0, 80), destination: dest.slice(0, 120),
+        start_date: day ?? null, end_date: day ?? null,
+        hue: HUES[trips.size % HUES.length], created_by: getMe().id,
+      });
+      trips.set(t.id, t);
+      choose(t.id);
+    });
+    if (!out.length) out.push(el("p", "muted", tr("No upcoming trips yet.")));
+    $("route-trip-list").replaceChildren(...out, newBtn);
+    $("route-trip-dialog").showModal();
+    return new Promise((resolve) => { pickResolve = resolve; });
+  }
+  $("route-trip-dialog").addEventListener("close", () => {
+    if (pickResolve) { pickResolve(null); pickResolve = null; }
+  });
+
+  return { start, stop, load, onShow, openTrip, saveToPickedTrip };
 }

@@ -10,6 +10,7 @@
 //   GET    /p/<path>?exp=..&sig=..   the photo itself (signed link, no token)
 //   POST   /resolve {url}            -> {url}  expand a Google Maps short link  Bearer token
 //   GET    /gifs?type=gifs|stickers&q=..&offset=..  -> {results, next}  GIPHY search  Bearer token
+//   GET    /transit/v1/geocode?..  /transit/v6/plan?..  -> Transitous public transport search, passed through  Bearer token
 //   GET    /drinks/untappd?user=..[&fresh=1]  -> {profile, checkins, fetched_at}  recent public Untappd check-ins (cached 6 h)  Bearer token
 //   POST   /push/test                -> {sent}  a test notification to your own phones  Bearer token
 //   POST   /push/boop {text}         -> {sent}  a boop (with your message) to the other person's phones  Bearer token
@@ -73,6 +74,8 @@ export default {
         if (!env.GIPHY_KEY) return json({ error: "GIF search isn't set up yet (GIPHY_KEY)" }, 503, cors);
         return json(await searchGifs(url.searchParams, env), 200, cors);
       }
+
+      if (req.method === "GET" && TRANSIT_PATHS.has(url.pathname)) return await transit(url, cors);
 
       if (req.method === "GET" && url.pathname === "/drinks/untappd") {
         const name = url.searchParams.get("user") || "";
@@ -249,6 +252,23 @@ async function resolveMapsLink(link) {
     break;
   }
   return { url: current.toString() };
+}
+
+// ---------- Transitous (Routes) ----------
+// Public transport search for the Routes app. Called from here rather than the
+// browser: no CORS trouble, and Transitous asks apps to name themselves in the
+// User-Agent, which a browser can't set. Only these two endpoints, with the
+// query passed through as is.
+const TRANSIT_PATHS = new Map([["/transit/v1/geocode", "/api/v1/geocode"], ["/transit/v6/plan", "/api/v6/plan"]]);
+const TRANSIT_UA = "Duo/1.0 (private non-commercial two-person trip planner)";
+
+async function transit(url, cors) {
+  const res = await fetch(`https://api.transitous.org${TRANSIT_PATHS.get(url.pathname)}${url.search}`, {
+    headers: { "user-agent": TRANSIT_UA, accept: "application/json" },
+  });
+  const body = await res.text();
+  if (!res.ok) return json({ error: `Transitous answered ${res.status}${body ? ": " + body.slice(0, 200) : ""}` }, res.status, cors);
+  return new Response(body, { status: 200, headers: { ...cors, "content-type": "application/json" } });
 }
 
 // ---------- push notifications ----------

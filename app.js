@@ -16,8 +16,10 @@ import { createPixel } from "./pixel.js";
 import { createIdeas } from "./ideas.js";
 import { createTicTac } from "./tictac.js";
 import { createDrinks } from "./drinks.js";
+import { createRoutes } from "./routes.js";
 import { createStickers } from "./stickers.js";
 import { createExport } from "./export.js";
+import { createCardMaker } from "./cardmaker.js";
 import { createAR, drawingPNG } from "./ar.js";
 import { createTogether } from "./together.js";
 import { createOffline, cachedQuery, isNetworkError } from "./offline.js";
@@ -403,6 +405,7 @@ function teardown() {
   drinks.stop();
   stickers.stop();
   exporter.stop();
+  cardmaker.stop();
   lists.stop();
   trips.stop();
   mail.stop();
@@ -1590,7 +1593,7 @@ window.addEventListener("online", () => {
 // the dock drawer (Gifts, Pixel, AR photos), which are panes like the tabs
 // ---------------------------------------------------------------------------
 const TABS = ["board", "lists", "trips", "questions", "games", "mail"];
-const APP_PANES = ["gifts", "pixel", "ar", "ideas", "tictac", "drinks", "stickers", "export"];
+const APP_PANES = ["gifts", "pixel", "ar", "ideas", "tictac", "drinks", "stickers", "export", "routes", "cardmaker"];
 
 function showTab(name) {
   if (!TABS.includes(name) && !APP_PANES.includes(name)) name = "board";
@@ -1656,6 +1659,11 @@ $("app-grid").addEventListener("click", (e) => {
   else if (what === "drinks") drinks.open();
   else if (what === "stickers") stickers.open();
   else if (what === "export") exporter.open();
+  else if (what === "cardmaker") cardmaker.open();
+  else if (what === "routes") {
+    $("routes-app").replaceChildren(routesApp.view(null));
+    openAppPage("routes");
+  }
 });
 
 // Apps from the drawer open as panes, like the tabs: the modules call this
@@ -1676,10 +1684,12 @@ async function resolveMapsLink(url) {
   if (error) throw error;
   return data.url;
 }
-const trips = createTrips({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, resolveMapsLink, offline });
+// Transitous searches (Routes) go through the Worker when there is one
+const transitFetch = useR2 ? (path, qs) => r2("GET", `/transit${path}?${qs}`) : null;
+const trips = createTrips({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, resolveMapsLink, offline, transitFetch });
 const questions = createQuestions({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, openEditor });
 const sketch = createSketch({
-  sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, openDraw, pinToBoard,
+  sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, openDraw, pinToBoard, offline,
   onChange: () => games.render(),
 });
 const games = createGames({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, sketch });
@@ -1696,6 +1706,8 @@ const drinks = createDrinks({
   sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, photos, compressImage, offline,
   fetchUntappd: useR2 ? (user, fresh) => r2("GET", `/drinks/untappd?user=${encodeURIComponent(user)}${fresh ? "&fresh=1" : ""}`) : null,
 });
+// Routes on its own (the dock): same search as a trip's Routes tab, asks which trip to save to
+const routesApp = createRoutes({ toast, transitFetch, save: (rows) => trips.saveToPickedTrip(rows) });
 const stickers = createStickers({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, offline });
 // Export: days of the board as a web page (media plays) or a PDF
 const exporter = createExport({ sb, getMembers: () => memberList, colorOf, toast, photos });
@@ -1708,6 +1720,7 @@ offline.on("synced", () => {
   tictac.load();
   drinks.load();
   stickers.load();
+  sketch.load();
 });
 // Banner while offline or while changes are waiting to be sent
 function updateOfflineBanner() {
@@ -1718,12 +1731,20 @@ function updateOfflineBanner() {
   const waiting = n ? " " + tr(n > 1 ? "{n} changes waiting." : "1 change waiting.", { n }) : "";
   b.textContent = navigator.onLine
     ? tr(n > 1 ? "Syncing {n} changes…" : "Syncing 1 change…", { n })
-    : tr("Offline: Lists, Trips, Ideas, Tic Tac, Drinks, Sticker and Pixel still work. Changes sync when you're back online.") + waiting;
+    : tr("Offline: Lists, Trips, Ideas, Tic Tac, Drinks, Sticker, Draw & Guess, Mail, Pixel and Card maker still work. Changes sync when you're back online.") + waiting;
 }
 offline.on("status", updateOfflineBanner);
 updateOfflineBanner();
 const words = createWords({ sb, getMe: () => me, getToday: () => today, toast, pinNote });
-const mail = createMail({ sb, getMe: () => me, getMembers: () => memberList, toast, photos, compressImage });
+const mail = createMail({
+  sb, getMe: () => me, getMembers: () => memberList, toast, photos, compressImage,
+  openMaker: () => cardmaker.open(),
+});
+// Card maker: vintage postcard fronts to print, or to send as a Duo postcard
+const cardmaker = createCardMaker({
+  getMe: () => me, toast,
+  onPostcard: async (blob) => { showTab("mail"); await mail.useFront(blob); },
+});
 const push = createPush({
   sb, getMe: () => me, toast, demo: DEMO, isIOS, isStandalone,
   publicKey: isLocal ? "" : config.PUSH_PUBLIC_KEY || "", // no service worker locally
