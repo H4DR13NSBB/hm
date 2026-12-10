@@ -324,6 +324,7 @@
             <button type="button" data-game="tictactoe">Tic-tac-toe</button>
             <button type="button" data-game="connect4">Connect Four</button>
             <button type="button" data-game="sketch">Draw &amp; Guess</button>
+            <button type="button" data-game="cats">Cats</button>
           </div>
 
           <div id="g-play">
@@ -355,6 +356,38 @@
               <section id="sk-sent"></section>
               <section id="sk-done"></section>
               <p id="sk-empty" class="muted center">Pick a word, draw it, and see if they get it. Their guesses show up live.</p>
+            </div>
+          </div>
+
+          <!-- Cats: Battleship, but you pet the other one's cats -->
+          <div id="ct-main" hidden>
+            <div id="ct-missing" class="placeholder" hidden>
+              <div class="placeholder-icon">🐈</div>
+              <p class="muted">Almost there: run the <b>Cats</b> part of <code>supabase/schema.sql</code> in the Supabase SQL Editor, then reopen Duo.</p>
+            </div>
+            <div id="ct-body">
+              <div id="ct-skin" class="seg-toggle center-toggle ct-skin" role="tablist" aria-label="Cats or wiener dogs">
+                <button type="button" data-skin="cats">🐈 Cats</button>
+                <button type="button" data-skin="dogs">🐕 Wiener dogs</button>
+              </div>
+              <div id="ct-score" class="g-score"></div>
+              <p id="ct-status" class="g-status" role="status"></p>
+              <div id="ct-left" class="ct-left" hidden></div>
+              <h3 id="ct-garden-title" class="ct-sub" hidden></h3>
+              <div id="ct-garden" class="ct-garden"></div>
+              <p id="ct-hint" class="muted center ct-hint" hidden></p>
+              <div class="g-actions">
+                <button type="button" id="ct-ready" class="primary" hidden>Hide them here</button>
+                <button type="button" id="ct-shuffle" class="small" hidden>🎲 Shuffle</button>
+                <button type="button" id="ct-again" class="primary" hidden>Play again</button>
+              </div>
+              <section id="ct-mine-wrap" hidden>
+                <h3 id="ct-mine-title" class="ct-sub">Your cats</h3>
+                <div id="ct-mine" class="ct-garden small"></div>
+              </section>
+              <div class="g-actions">
+                <button type="button" id="ct-restart" class="ghost small" hidden>Start over</button>
+              </div>
             </div>
           </div>
         </div>
@@ -737,6 +770,7 @@
         <button type="button" data-size="6" aria-label="Thin"><i style="--d:6px"></i></button>
         <button type="button" data-size="14" aria-label="Medium"><i style="--d:11px"></i></button>
         <button type="button" data-size="30" aria-label="Thick"><i style="--d:17px"></i></button>
+        <button type="button" id="draw-bg" class="pad-bg-toggle" aria-label="Light or dark background" title="Light or dark background"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
       </div>
     </div>
     <p id="draw-prompt" hidden></p>
@@ -773,6 +807,7 @@
     </div>
     <div class="sk-stage">
       <canvas id="sk-canvas"></canvas>
+      <button type="button" id="sk-bg" class="icon-btn small pad-bg-toggle" aria-label="Light or dark background" title="Light or dark background"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
       <button type="button" id="sk-replay" class="icon-btn small" aria-label="Watch it being drawn again"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <div id="sk-r-word" class="sk-word"></div>

@@ -7,7 +7,8 @@ import { createQuestions } from "./questions.js";
 import { createGames } from "./games.js";
 import { UPDATES, ADMIN_NAME } from "./changelog.js";
 import { createSketch } from "./sketch.js";
-import { paint, renderPNG } from "./drawing.js";
+import { createCats } from "./cats.js";
+import { paint, renderPNG, togglePadBg } from "./drawing.js";
 import { createRecorder, pickFile, togglePlay, wirePlayer, fmtDuration, stopAll } from "./media.js";
 import { createGifts } from "./gifts.js";
 import { createWords } from "./words.js";
@@ -1053,6 +1054,7 @@ function sizePad() {
   repaintPad();
 }
 window.addEventListener("resize", () => { if ($("draw").open) sizePad(); });
+$("draw-bg").addEventListener("click", togglePadBg);
 
 function repaintPad() {
   padCtx.clearRect(0, 0, pad.width, pad.height);
@@ -1702,7 +1704,8 @@ const sketch = createSketch({
   sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, openDraw, pinToBoard, offline,
   onChange: () => games.render(),
 });
-const games = createGames({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, sketch });
+const cats = createCats({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, onChange: () => games.render() });
+const games = createGames({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, sketch, cats });
 const together = createTogether({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast });
 const pixel = createPixel({ toast });
 const ideas = createIdeas({ sb, getMe: () => me, getMembers: () => memberList, colorOf, toast, offline });

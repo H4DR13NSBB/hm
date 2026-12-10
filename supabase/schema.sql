@@ -513,6 +513,248 @@ drop policy if exists "members play sketches" on public.sketches;
 create policy "members play sketches" on public.sketches for update to authenticated
   using (public.is_member()) with check (public.is_member());
 
+-- ---------------------------------------------------------------------
+-- Cats: Battleship, but you pet the other one's cats. Each of you hides five
+-- cats in an 8x8 garden (kitten 1x2, cat 1x3, loaf 2x2, long 1x4, longer 1x5).
+-- cat_games is what both of you see: whose turn, where each one has petted
+-- ('-' not tried, 'm' just grass, 'h' petted), and the cats petted all over.
+-- cat_hides is where the cats are: only their owner can read it until the
+-- game is over. Hiding and petting go through cat_hide() and cat_pet().
+-- Pet a cat and you go again; pet all five and you win.
+-- Once both have hidden their cats, three toys are dropped at random on
+-- empty squares of each garden (cat_toys, which nobody can read until the
+-- game is over). Finding one gives you another go, and: the yarn ball rolls
+-- to a cat (one of its squares gets petted), the feather pets the four
+-- squares around it, the mouse is just the other go. In the pets string a
+-- found toy is its letter: 'y' yarn, 'f' feather, 'r' mouse.
+-- ---------------------------------------------------------------------
+create table if not exists public.cat_games (
+  id         bigint generated always as identity primary key,
+  a_id       uuid not null references public.members(user_id) on delete cascade,  -- pets first
+  b_id       uuid not null references public.members(user_id) on delete cascade,
+  next_id    uuid not null references public.members(user_id) on delete cascade,
+  a_ready    boolean not null default false,   -- has hidden their cats
+  b_ready    boolean not null default false,
+  a_pets     text not null default repeat('-', 64) check (a_pets ~ '^[-mhyfr]{64}$'),  -- where a has petted, in b's garden
+  b_pets     text not null default repeat('-', 64) check (b_pets ~ '^[-mhyfr]{64}$'),
+  a_found    jsonb not null default '[]',     -- b's cats that a has petted all over
+  b_found    jsonb not null default '[]',
+  moves      smallint not null default 0 check (moves >= 0),
+  winner     uuid references public.members(user_id) on delete cascade,
+  last_by    uuid references public.members(user_id) on delete set null,
+  created_by uuid default auth.uid() references public.members(user_id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint cat_players check (a_id <> b_id and next_id in (a_id, b_id))
+);
+
+create table if not exists public.cat_hides (
+  game_id  bigint not null references public.cat_games(id) on delete cascade,
+  owner_id uuid not null references public.members(user_id) on delete cascade,
+  cats     jsonb not null,   -- [{ k, r, c, v }]: kind, top row, left column, lying vertically
+  primary key (game_id, owner_id)
+);
+
+create table if not exists public.cat_toys (
+  game_id  bigint not null references public.cat_games(id) on delete cascade,
+  owner_id uuid not null references public.members(user_id) on delete cascade,  -- whose garden
+  toys     jsonb not null,   -- [{ k, r, c, v }] like the cats, k = yarn / feather / mouse
+  primary key (game_id, owner_id)
+);
+
+-- Toys came after the first version of this table: let the pets strings hold them
+alter table public.cat_games drop constraint if exists cat_games_a_pets_check;
+alter table public.cat_games drop constraint if exists cat_games_b_pets_check;
+alter table public.cat_games add constraint cat_games_a_pets_check check (a_pets ~ '^[-mhyfr]{64}$');
+alter table public.cat_games add constraint cat_games_b_pets_check check (b_pets ~ '^[-mhyfr]{64}$');
+
+alter table public.cat_games enable row level security;
+alter table public.cat_hides enable row level security;
+alter table public.cat_toys enable row level security;
+
+drop policy if exists "members read cat games" on public.cat_games;
+create policy "members read cat games" on public.cat_games for select to authenticated
+  using (public.is_member());
+
+drop policy if exists "members start cat games" on public.cat_games;
+create policy "members start cat games" on public.cat_games for insert to authenticated
+  with check (public.is_member() and auth.uid() in (a_id, b_id) and not a_ready and not b_ready
+    and moves = 0 and winner is null and a_pets !~ '[mh]' and b_pets !~ '[mh]'
+    and a_found = '[]'::jsonb and b_found = '[]'::jsonb);
+
+drop policy if exists "see your own cats, or all once it's over" on public.cat_hides;
+create policy "see your own cats, or all once it's over" on public.cat_hides for select to authenticated
+  using (owner_id = auth.uid() or exists (
+    select 1 from public.cat_games g where g.id = game_id and g.winner is not null));
+
+drop policy if exists "see the toys once it's over" on public.cat_toys;
+create policy "see the toys once it's over" on public.cat_toys for select to authenticated
+  using (exists (select 1 from public.cat_games g where g.id = game_id and g.winner is not null));
+-- no update/insert policies: games move on through cat_hide() and cat_pet()
+
+-- The squares a cat lies on (row * 8 + column)
+create or replace function public.cat_cells(cat jsonb)
+returns int[] language plpgsql immutable set search_path = '' as $$
+declare
+  len int := case cat->>'k' when 'kitten' then 2 when 'cat' then 3 when 'long' then 4 when 'longer' then 5 when 'loaf' then 2
+                 when 'yarn' then 1 when 'feather' then 1 when 'mouse' then 1 end;
+  r int := (cat->>'r')::int;
+  c int := (cat->>'c')::int;
+  h int;
+  w int;
+  out int[] := '{}';
+begin
+  if len is null or r is null or c is null then raise exception 'that''s not a cat'; end if;
+  if cat->>'k' = 'loaf' then h := 2; w := 2;
+  elsif len = 1 then h := 1; w := 1;
+  elsif coalesce((cat->>'v')::boolean, false) then h := len; w := 1;
+  else h := 1; w := len;
+  end if;
+  if r < 0 or c < 0 or r + h > 8 or c + w > 8 then raise exception 'a cat is sticking out of the garden'; end if;
+  for i in 0..h - 1 loop
+    for j in 0..w - 1 loop
+      out := out || ((r + i) * 8 + c + j);
+    end loop;
+  end loop;
+  return out;
+end $$;
+
+-- Hide your cats in a game (once; then they stay put)
+create or replace function public.cat_hide(g_id bigint, g_cats jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  g public.cat_games;
+  x jsonb;
+  cells int[];
+  seen int[] := '{}';
+  free int[];
+  owner uuid;
+begin
+  select * into g from public.cat_games where id = g_id for update;
+  if g.id is null or auth.uid() is null or auth.uid() not in (g.a_id, g.b_id) then raise exception 'not your game'; end if;
+  if g.winner is not null then raise exception 'this game is over'; end if;
+  if (auth.uid() = g.a_id and g.a_ready) or (auth.uid() = g.b_id and g.b_ready) then raise exception 'your cats are already hidden'; end if;
+  if jsonb_typeof(g_cats) <> 'array' or jsonb_array_length(g_cats) <> 5
+     or (select array_agg(e->>'k' order by e->>'k') from jsonb_array_elements(g_cats) e)
+        is distinct from array['cat', 'kitten', 'loaf', 'long', 'longer'] then
+    raise exception 'hide one of each cat';
+  end if;
+  for x in select * from jsonb_array_elements(g_cats) loop
+    cells := public.cat_cells(x);
+    if seen && cells then raise exception 'two cats can''t lie on the same square'; end if;
+    seen := seen || cells;
+  end loop;
+  insert into public.cat_hides (game_id, owner_id, cats) values (g_id, auth.uid(), g_cats);
+  update public.cat_games set
+    a_ready = a_ready or auth.uid() = a_id,
+    b_ready = b_ready or auth.uid() = b_id,
+    last_by = auth.uid(), updated_at = now()
+   where id = g_id
+  returning * into g;
+
+  -- both have hidden their cats: drop the toys on empty squares of each garden
+  if g.a_ready and g.b_ready then
+    foreach owner in array array[g.a_id, g.b_id] loop
+      select array(select unnest(public.cat_cells(e.value)) from public.cat_hides h, jsonb_array_elements(h.cats) e
+                    where h.game_id = g_id and h.owner_id = owner) into seen;
+      free := array(select n from generate_series(0, 63) n where not (n = any(seen)) order by random() limit 3);
+      insert into public.cat_toys (game_id, owner_id, toys) values (g_id, owner, jsonb_build_array(
+        jsonb_build_object('k', 'yarn',    'r', free[1] / 8, 'c', free[1] % 8, 'v', false),
+        jsonb_build_object('k', 'feather', 'r', free[2] / 8, 'c', free[2] % 8, 'v', false),
+        jsonb_build_object('k', 'mouse',   'r', free[3] / 8, 'c', free[3] % 8, 'v', false)));
+    end loop;
+  end if;
+end $$;
+
+-- Pet one square of the other garden. Returns 'miss', 'pet' (part of a cat), 'whole'
+-- (that finished a cat), or the toy found ('yarn', 'feather', 'mouse').
+create or replace function public.cat_pet(g_id bigint, cell int)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  g public.cat_games;
+  me uuid := auth.uid();
+  rival uuid;
+  pets text;
+  got jsonb;
+  hidden jsonb;
+  x jsonb;
+  y jsonb;
+  cs int[];
+  left_ int[];
+  i int;
+  toy text;
+  result text;
+  toys constant text[] := array['yarn', 'feather', 'mouse'];
+begin
+  select * into g from public.cat_games where id = g_id for update;
+  if g.id is null or me is null or me not in (g.a_id, g.b_id) then raise exception 'not your game'; end if;
+  if not (g.a_ready and g.b_ready) then raise exception 'the cats aren''t hidden yet'; end if;
+  if g.winner is not null then raise exception 'this game is over'; end if;
+  if g.next_id <> me then raise exception 'not your turn'; end if;
+  if cell is null or cell < 0 or cell > 63 then raise exception 'that''s outside the garden'; end if;
+  rival := case when me = g.a_id then g.b_id else g.a_id end;
+  pets  := case when me = g.a_id then g.a_pets else g.b_pets end;
+  got   := case when me = g.a_id then g.a_found else g.b_found end;
+  if substr(pets, cell + 1, 1) <> '-' then raise exception 'already tried there'; end if;
+
+  -- everything in their garden: the cats, then the toys
+  select h.cats || coalesce(t.toys, '[]'::jsonb) into hidden
+    from public.cat_hides h left join public.cat_toys t on t.game_id = h.game_id and t.owner_id = h.owner_id
+   where h.game_id = g_id and h.owner_id = rival;
+
+  select e.value into x from jsonb_array_elements(hidden) e where cell = any(public.cat_cells(e.value)) limit 1;
+  if x is null then
+    pets := overlay(pets placing 'm' from cell + 1 for 1);
+    result := 'miss';
+  elsif x->>'k' = any(toys) then
+    toy := x->>'k';
+    result := toy;
+    pets := overlay(pets placing (case toy when 'yarn' then 'y' when 'feather' then 'f' else 'r' end) from cell + 1 for 1);
+    if toy = 'yarn' then
+      -- rolls to a cat: one of the cats' squares nobody has tried yet
+      left_ := array(select n from jsonb_array_elements(hidden) e, unnest(public.cat_cells(e.value)) n
+                      where not (e.value->>'k' = any(toys)) and substr(pets, n + 1, 1) = '-');
+      if cardinality(left_) > 0 then
+        i := left_[1 + floor(random() * cardinality(left_))::int];
+        pets := overlay(pets placing 'h' from i + 1 for 1);
+      end if;
+    elsif toy = 'feather' then
+      foreach i in array array[cell - 8, cell + 8, case when cell % 8 > 0 then cell - 1 else -1 end, case when cell % 8 < 7 then cell + 1 else -1 end] loop
+        continue when i < 0 or i > 63 or substr(pets, i + 1, 1) <> '-';
+        y := null;
+        select e.value into y from jsonb_array_elements(hidden) e where i = any(public.cat_cells(e.value)) limit 1;
+        if y is null then pets := overlay(pets placing 'm' from i + 1 for 1);
+        elsif not (y->>'k' = any(toys)) then pets := overlay(pets placing 'h' from i + 1 for 1);
+        end if; -- a toy next to it stays hidden
+      end loop;
+    end if;
+  else
+    pets := overlay(pets placing 'h' from cell + 1 for 1);
+    result := 'pet';
+  end if;
+
+  -- cats that are now petted all over
+  for x in select e.value from jsonb_array_elements(hidden) e loop
+    continue when x->>'k' = any(toys) or got @> jsonb_build_array(x);
+    cs := public.cat_cells(x);
+    if not exists (select 1 from unnest(cs) as u(n) where substr(pets, u.n + 1, 1) <> 'h') then
+      got := got || jsonb_build_array(x);
+      if result = 'pet' then result := 'whole'; end if;
+    end if;
+  end loop;
+
+  update public.cat_games set
+    a_pets  = case when me = a_id then pets else a_pets end,
+    b_pets  = case when me = b_id then pets else b_pets end,
+    a_found = case when me = a_id then got else a_found end,
+    b_found = case when me = b_id then got else b_found end,
+    next_id = case when result = 'miss' then rival else me end,
+    winner  = case when jsonb_array_length(got) = 5 then me end,
+    moves = moves + 1, last_by = me, updated_at = now()
+   where id = g_id;
+  return result;
+end $$;
+
 -- Live updates
 do $$
 begin
@@ -522,6 +764,11 @@ end $$;
 do $$
 begin
   alter publication supabase_realtime add table public.games;
+exception when duplicate_object then null;
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.cat_games;
 exception when duplicate_object then null;
 end $$;
 do $$
@@ -957,6 +1204,19 @@ begin
         user_id := m.user_id; topic := 'games'; tag := 'sketch-' || r.id;
         data := jsonb_build_object('from', other, 'sketch', case when r.for_me then 'new' else r.status end,
           'word', case when not r.for_me then r.word end);
+        return next;
+      end loop;
+      -- Cats: they've hidden theirs and wait for yours, it's your turn, or they won
+      for r in
+        select g.id, g.winner, case when g.a_id = m.user_id then g.a_ready else g.b_ready end as ready from public.cat_games g
+         where m.user_id in (g.a_id, g.b_id) and coalesce(g.last_by, g.created_by) <> m.user_id
+           and g.updated_at > c and g.updated_at <= t_rows
+           and (g.winner is not null
+                or not (case when g.a_id = m.user_id then g.a_ready else g.b_ready end)
+                or (g.next_id = m.user_id and g.a_ready and g.b_ready))
+      loop
+        user_id := m.user_id; topic := 'games'; tag := 'cats-' || r.id;
+        data := jsonb_build_object('from', other, 'game', 'cats', 'winner', case when r.winner is not null then 'won' end, 'new', not r.ready);
         return next;
       end loop;
     end if;

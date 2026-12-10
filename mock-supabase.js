@@ -9,6 +9,8 @@
 // added today, and only moved/edited/deleted by their author, today.
 // =============================================================================
 
+import { validLayout, petCell, dropToys, EMPTY_PETS } from "./cats.js";
+
 export const DEMO_USERS = [
   { id: "00000000-0000-4000-8000-00000000000a", email: "alex@demo", display_name: "Alex" },
   { id: "00000000-0000-4000-8000-00000000000b", email: "sam@demo",  display_name: "Sam" },
@@ -68,6 +70,14 @@ const TABLES = {
     fields: ["word", "strokes", "guesser_id"], required: ["word", "strokes", "guesser_id"],
     defaults: { guesses: [], status: "guessing", finished_at: null, pinned: false },
   },
+  // played through cat_hide / cat_pet only, like the real database
+  cat_games: {
+    key: "duo-demo-cat-games", editable: [], by: "created_by",
+    fields: ["a_id", "b_id", "next_id"], required: ["a_id", "b_id", "next_id"],
+    defaults: { a_ready: false, b_ready: false, a_pets: EMPTY_PETS, b_pets: EMPTY_PETS, a_found: [], b_found: [], moves: 0, winner: null, last_by: null },
+  },
+  cat_hides: { key: "duo-demo-cat-hides", editable: [] },
+  cat_toys:  { key: "duo-demo-cat-toys", editable: [] },
   ar_photos: {
     key: "duo-demo-ar-photos", editable: [], by: "author_id",
     fields: ["image_path", "aspect", "mind", "note", "kind", "body", "media_path", "media_aspect", "duration", "hidden"],
@@ -405,6 +415,10 @@ export function createMockClient() {
       for (const f of def.required) if (row[f] == null || (typeof row[f] === "string" && !row[f].trim())) return null;
       if (table === "list_items" && !rows("lists").some((l) => l.id === row.list_id)) return null;
       if (table === "question_marks" && rows("question_marks").some((m) => m.question_key === row.question_key)) return null; // unique
+      if (table === "cat_games") {
+        if (row.a_id === row.b_id || ![row.a_id, row.b_id].includes(me()) || ![row.a_id, row.b_id].includes(row.next_id)) return null;
+        row.updated_at = now;
+      }
       if (table === "postcards") {
         if (row.to_id === me() || !DEMO_USERS.some((u) => u.id === row.to_id)) return null;
         if (!row.front_image && !row.front_text?.trim()) return null;
@@ -447,6 +461,7 @@ export function createMockClient() {
     if (table === "games") return row.next_id === me() && !row.winner; // only on your turn
     if (table === "gifts") return row.from_id === me() && !row.opened_at;  // take back unopened boxes
     if (table === "gift_contents") return false;
+    if (table === "cat_games" || table === "cat_hides" || table === "cat_toys") return false; // only through cat_hide / cat_pet
     if (table === "ar_photos") return row.author_id === me(); // only your own
     if (table === "countdowns") return !row.private || row.created_by === me();
     if (table === "countdown_hides") return row.user_id === me();
@@ -482,6 +497,16 @@ export function createMockClient() {
       if (q.table === "countdown_hides") data = data.filter((h) => h.user_id === me());
       // gift boxes: yours, and ones for you from their day; what's inside only once opened
       if (q.table === "gifts") data = data.filter((g) => g.from_id === me() || (g.to_id === me() && g.day <= today()));
+      // where the cats hide: your own, and both once the game is over
+      if (q.table === "cat_hides") {
+        const over = new Set(rows("cat_games").filter((g) => g.winner).map((g) => g.id));
+        data = data.filter((h) => h.owner_id === me() || over.has(h.game_id));
+      }
+      // the toys: nobody, until the game is over
+      if (q.table === "cat_toys") {
+        const over = new Set(rows("cat_games").filter((g) => g.winner).map((g) => g.id));
+        data = data.filter((t) => over.has(t.game_id));
+      }
       if (q.table === "gift_contents") {
         const gifts = rows("gifts");
         data = data.filter((c) => {
@@ -632,6 +657,48 @@ export function createMockClient() {
           emit("gifts", "UPDATE", g);
         }
         return { data: null, error: null };
+      }
+      if (name === "cat_hide") {
+        const all = rows("cat_games");
+        const g = all.find((r) => r.id === args.g_id);
+        if (!g || ![g.a_id, g.b_id].includes(me())) return fail("not your game");
+        const side = g.a_id === me() ? "a" : "b";
+        if (g[`${side}_ready`]) return fail("your cats are already hidden");
+        if (!validLayout(args.g_cats)) return fail("those cats don't fit like that");
+        save("cat_hides", [...rows("cat_hides"), { game_id: g.id, owner_id: me(), cats: args.g_cats }]);
+        Object.assign(g, { [`${side}_ready`]: true, last_by: me(), updated_at: new Date().toISOString() });
+        // both hidden: drop the toys on empty squares of each garden
+        if (g.a_ready && g.b_ready) {
+          const hides = rows("cat_hides").filter((h) => h.game_id === g.id);
+          save("cat_toys", [...rows("cat_toys"), ...hides.map((h) => ({ game_id: g.id, owner_id: h.owner_id, toys: dropToys(h.cats) }))]);
+        }
+        save("cat_games", all);
+        emit("cat_games", "UPDATE", g);
+        return { data: null, error: null };
+      }
+      if (name === "cat_pet") {
+        const all = rows("cat_games");
+        const g = all.find((r) => r.id === args.g_id);
+        if (!g || ![g.a_id, g.b_id].includes(me())) return fail("not your game");
+        if (!g.a_ready || !g.b_ready) return fail("the cats aren't hidden yet");
+        if (g.winner) return fail("this game is over");
+        if (g.next_id !== me()) return fail("not your turn");
+        const side = g.a_id === me() ? "a" : "b", other = side === "a" ? g.b_id : g.a_id;
+        const cell = args.cell;
+        if (!Number.isInteger(cell) || cell < 0 || cell >= EMPTY_PETS.length || g[`${side}_pets`][cell] !== "-") return fail("already tried there");
+        const things = [
+          ...(rows("cat_hides").find((h) => h.game_id === g.id && h.owner_id === other)?.cats ?? []),
+          ...(rows("cat_toys").find((t) => t.game_id === g.id && t.owner_id === other)?.toys ?? []),
+        ];
+        const { pets, result, found, won } = petCell(things, g[`${side}_pets`], cell, g[`${side}_found`]);
+        Object.assign(g, {
+          [`${side}_pets`]: pets, [`${side}_found`]: found, next_id: result === "miss" ? other : me(),
+          winner: won ? me() : null,
+          moves: g.moves + 1, last_by: me(), updated_at: new Date().toISOString(),
+        });
+        save("cat_games", all);
+        emit("cat_games", "UPDATE", g);
+        return { data: result, error: null };
       }
       if (name === "mark_postcard_read") {
         const all = rows("postcards");

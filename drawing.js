@@ -4,6 +4,24 @@
 // pad width, and brush sizes are relative to a 400px-wide pad.
 // =============================================================================
 
+// ---------- light or dark background behind drawings ----------
+// Follows the phone's theme until ◐ is tapped; then remembered on this phone.
+const BG_KEY = "duo-pad-bg";
+const themeBg = () => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+function applyPadBg(v) {
+  if (v === "light" || v === "dark") document.documentElement.dataset.padBg = v;
+  else delete document.documentElement.dataset.padBg;
+}
+try { applyPadBg(localStorage.getItem(BG_KEY)); } catch {}
+
+/** Swaps the background behind drawings between light and dark. */
+export function togglePadBg() {
+  const next = (document.documentElement.dataset.padBg || themeBg()) === "dark" ? "light" : "dark";
+  const keep = next === themeBg() ? null : next; // same as the theme: follow it again
+  applyPadBg(keep);
+  try { keep ? localStorage.setItem(BG_KEY, keep) : localStorage.removeItem(BG_KEY); } catch {}
+}
+
 /** Draws strokes. `scale` = pixels per pad width; (ox, oy) = top-left, in pad widths. */
 export function paint(ctx, scale, ox, oy, list) {
   ctx.lineCap = ctx.lineJoin = "round";

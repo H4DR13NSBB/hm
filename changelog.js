@@ -10,6 +10,24 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 32,
+    date: "2026-12-09",
+    en: [
+      "Cats 🐈 in Games: like Battleship, but with cats. Hide a kitten, a cat, a chonky cat curled in a C, a long cat and a very long cat in your garden, all white with patches in your colour, then take turns finding and petting the other one's cats",
+      "Pet a cat and you go again. Pet all five first and you win. Nobody can peek: where your cats hide stays secret until the game is over",
+      "Once the game starts, 3 toys get dropped at random in each garden. Find one for another turn, plus: the yarn ball rolls to a cat and pets it, the feather pets the squares around it",
+      "Rather have dogs? Switch to 🐕 Wiener dogs at the top: dapple dachshunds with a tummy in your colour, and a tennis ball, a bone and a stuffed animal to find",
+      "◐ on the drawing pad and in Draw & Guess switches the background between light and dark (remembered on this phone)",
+    ],
+    fr: [
+      "Chats 🐈 dans Jeux : comme la bataille navale, mais avec des chats. Cache un chaton, un chat, un gros chat en C, un long chat et un très long chat dans ton jardin, tout blancs avec des taches de ta couleur, puis cherchez et caressez les chats de l'autre chacun votre tour",
+      "Tu caresses un chat ? Tu rejoues. Le premier qui caresse les cinq gagne. Impossible de tricher : l'endroit où se cachent tes chats reste secret jusqu'à la fin de la partie",
+      "Une fois la partie lancée, 3 jouets tombent au hasard dans chaque jardin. Trouves-en un et tu rejoues, et en plus : la pelote roule jusqu'à un chat et le caresse, la plume caresse les cases autour",
+      "Tu préfères les chiens ? Passe en 🐕 Teckels en haut : des teckels arlequins avec le ventre de ta couleur, et une balle de tennis, un os et une peluche à trouver",
+      "◐ sur le bloc à dessin et dans Dessine et devine passe le fond du clair au sombre (gardé sur ce téléphone)",
+    ],
+  },
+  {
     v: 31,
     date: "2026-12-09",
     en: [

@@ -7,7 +7,7 @@
 // guess made) offline goes through the outbox (offline.js).
 // =============================================================================
 
-import { paintFitted, packStrokes } from "./drawing.js";
+import { paintFitted, packStrokes, togglePadBg } from "./drawing.js";
 import { remapRows } from "./offline.js";
 import { tr } from "./i18n.js";
 
@@ -357,6 +357,8 @@ export function createSketch({ sb, getMe, getMembers, colorOf, toast, openDraw, 
       update(r, { status: "gave_up", finished_at: new Date().toISOString() });
     }
   });
+
+  $("sk-bg").addEventListener("click", togglePadBg);
 
   $("sk-replay").addEventListener("click", () => {
     const r = rows.get(openId);

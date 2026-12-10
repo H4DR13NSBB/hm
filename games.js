@@ -1,6 +1,6 @@
 // =============================================================================
 // Games tab: Tic-tac-toe and Connect Four, played live between your two phones,
-// and Draw & Guess (sketch.js), which this tab hosts.
+// and Draw & Guess (sketch.js) and Cats (cats.js), which this tab hosts.
 // Each game is one row in `games`. A move updates the row, and the database
 // only lets the person whose turn it is do that. Starting a new game inserts a
 // new row, so the old ones stay behind as the score.
@@ -54,8 +54,9 @@ function winningLine(kind, cells) {
  * @param deps.colorOf     Map user id -> CSS colour
  * @param deps.toast       (message) => void
  * @param deps.sketch      the Draw & Guess module, shown as one more game
+ * @param deps.cats        the Cats module, one more again
  */
-export function createGames({ sb, getMe, getMembers, colorOf, toast, sketch }) {
+export function createGames({ sb, getMe, getMembers, colorOf, toast, sketch, cats }) {
   const games = new Map(); // id -> games row
   let channel = null;
   let missing = false;     // table not created yet (schema.sql not re-run)
@@ -63,12 +64,13 @@ export function createGames({ sb, getMe, getMembers, colorOf, toast, sketch }) {
   let lastSeen = new Map(); // kind -> cells shown last time (to animate the new mark)
 
   let kind = "tictactoe";
-  const isKind = (k) => !!KINDS[k] || k === "sketch";
+  const isKind = (k) => !!KINDS[k] || k === "sketch" || k === "cats";
   try { if (isKind(localStorage.getItem(GAME_KEY))) kind = localStorage.getItem(GAME_KEY); } catch {}
 
   // ---------- lifecycle ----------
   async function start() {
     sketch.start();
+    cats.start();
     await load();
     channel = sb
       .channel("games")
@@ -82,6 +84,7 @@ export function createGames({ sb, getMe, getMembers, colorOf, toast, sketch }) {
 
   function stop() {
     sketch.stop();
+    cats.stop();
     if (channel) sb.removeChannel(channel);
     channel = null;
     games.clear();
@@ -91,6 +94,7 @@ export function createGames({ sb, getMe, getMembers, colorOf, toast, sketch }) {
 
   async function load() {
     sketch.load();
+    cats.load();
     const { data, error } = await sb.from("games").select("*").order("id");
     missing = !!error && /does not exist|schema cache|unknown table/i.test(error.message);
     if (error && !missing) toast(tr("Couldn't load games: ") + error.message);
@@ -118,7 +122,7 @@ export function createGames({ sb, getMe, getMembers, colorOf, toast, sketch }) {
 
   // ---------- rendering ----------
   function render() {
-    const turns = (missing ? 0 : myTurns()) + sketch.myTurns();
+    const turns = (missing ? 0 : myTurns()) + sketch.myTurns() + cats.myTurns();
     $("games-badge").hidden = !turns;
     $("games-badge").textContent = turns;
     if (!meId()) return;
@@ -126,13 +130,14 @@ export function createGames({ sb, getMe, getMembers, colorOf, toast, sketch }) {
     for (const b of $("g-kinds").children) {
       const k = b.dataset.game, g = KINDS[k] && current(k);
       b.setAttribute("aria-selected", String(k === kind));
-      b.classList.toggle("your-turn", k === "sketch" ? sketch.myTurns() > 0 : !!g && !g.winner && g.next_id === meId());
+      b.classList.toggle("your-turn", k === "sketch" ? sketch.myTurns() > 0 : k === "cats" ? cats.myTurns() > 0 : !!g && !g.winner && g.next_id === meId());
     }
-    $("g-play").hidden = kind === "sketch";
+    $("g-play").hidden = kind === "sketch" || kind === "cats";
     $("sk-main").hidden = kind !== "sketch";
+    $("ct-main").hidden = kind !== "cats";
     $("g-missing").hidden = !missing;
     $("g-game").hidden = missing;
-    if (kind === "sketch" || missing) return;
+    if (kind === "sketch" || kind === "cats" || missing) return;
 
     const g = current();
     const cells = g?.cells ?? "-".repeat(size(kind));
