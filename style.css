@@ -1247,7 +1247,12 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { min-heigh
 }
 .pc-back { transform: rotateY(180deg); }
 .pc-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.pc-img:not([src]) { visibility: hidden; }
+img.pc-img:not([src]) { visibility: hidden; }
+.pc-frame { overflow: hidden; }
+.pc-frame-img { width: 100%; height: 100%; object-fit: cover; display: block; -webkit-user-drag: none; user-select: none; }
+.pc-frame-img:not([src]) { visibility: hidden; }
+.postcard.cropping .pc-frame { touch-action: none; cursor: grab; outline: 3px dashed var(--accent); outline-offset: -3px; }
+.postcard.cropping .pc-frame:active { cursor: grabbing; }
 
 .pc-big {
   position: absolute;
@@ -2818,6 +2823,16 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { min-heigh
 }
 .cm-shuffle { position: absolute; right: 8px; top: 8px; background: rgba(255,255,255,.85); border-color: transparent; font-size: 1rem; }
 .cm-shuffle[hidden] { display: none; }
+.cm-sel { position: absolute; pointer-events: none; outline: 3px dashed var(--accent); outline-offset: -3px; box-shadow: inset 0 0 0 5px rgba(255,255,255,.75); }
+.cm-sel[hidden] { display: none; }
+
+/* move / zoom bar under a card (crop.js) */
+.crop-bar { margin: -6px 0 14px; }
+.crop-bar[hidden] { display: none; }
+.crop-hint { margin: 0 0 6px; }
+.crop-row { display: flex; align-items: center; gap: 8px; }
+.crop-row input[type="range"] { flex: 1; min-width: 0; }
+.crop-icon { font-size: 1rem; }
 .cm-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin-top: 12px; }
 .cm-photo { position: relative; aspect-ratio: 1; }
 .cm-photo.unused .cm-photo-pick { opacity: .4; }
@@ -3007,6 +3022,7 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { min-heigh
 .rt-card-head:active { transform: none; }
 .rt-times { font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rt-meta { font-size: .82rem; text-align: right; }
+.rt-where { grid-column: 1 / -1; font-size: .88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .rt-pills { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
 .rt-pill { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: .76rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
 .rt-t { font-variant-numeric: tabular-nums; }
@@ -3022,6 +3038,12 @@ input[type="date"], input[type="time"], input[type="datetime-local"] { min-heigh
 .rt-walk, .rt-change { font-size: .8rem; margin-top: 8px; padding-left: 14px; }
 .rt-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .rt-credit a { color: inherit; }
+.rt-means { margin-top: 2px; }
+.rt-means .chip { min-height: 34px; padding: 0 12px; font-size: .85rem; }
+.rt-pins { margin-bottom: 14px; }
+.rt-pins-title { margin: 0 0 6px; font-size: .85rem; font-weight: 700; }
+.rt-card.pinned { border-color: var(--accent); }
+.rt-pin { margin-right: auto; }
 /* Routes app: "Add to which trip?" */
 .route-trip-list { display: grid; gap: 8px; margin: 4px 0 8px; }
 .route-trip-list .trip-card { margin: 0; }

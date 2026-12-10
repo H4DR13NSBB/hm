@@ -28,6 +28,17 @@ const MODE_HUE = {
   REGIONAL_RAIL: "#1976d2", SUBURBAN: "#2e7d32", RAIL: "#1976d2", TRAM: "#ef6c00", BUS: "#d84315", COACH: "#4e342e",
   SUBWAY: "#6a1b9a", METRO: "#6a1b9a", FERRY: "#00838f", AIRPLANE: "#37474f",
 };
+// The means you can filter on, as Transitous `transitModes`. All on = no filter.
+const MEANS = [
+  { id: "train", label: tr("🚆 Train"), modes: "HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,RAIL" },
+  { id: "bus", label: tr("🚌 Bus"), modes: "BUS,COACH" },
+  { id: "city", label: tr("🚋 Tram & metro"), modes: "TRAM,SUBWAY,METRO,FUNICULAR,AERIAL_LIFT,CABLE_CAR" },
+  { id: "ferry", label: tr("⛴️ Ferry"), modes: "FERRY" },
+];
+const MEANS_KEY = "duo-route-means";
+// Pinned journeys, on this phone only: { [trip id | "app"]: [{ id, it }] }.
+// A pin is dropped once its journey has arrived.
+const PINS_KEY = "duo-route-pins";
 
 // ---------- small helpers ----------
 function el(tag, cls, text) {
@@ -76,6 +87,35 @@ const isRide = (leg) => !ON_FOOT.has(leg.mode);
 const lineName = (leg) => leg.displayName || leg.routeShortName || leg.tripShortName || MODE_LABEL[leg.mode] || leg.mode;
 const kindOf = (mode) => (mode === "AIRPLANE" ? "flight" : RAIL.has(mode) ? "train" : "transport");
 const kindOfJourney = (rides) => rides.some((l) => l.mode === "AIRPLANE") ? "flight" : rides.some((l) => RAIL.has(l.mode)) ? "train" : "transport";
+const journeyId = (it) => `${it.startTime}|${it.endTime}|${it.legs.map(lineName).join("/")}`;
+/** When the last vehicle arrives (ms), or 0 for a malformed itinerary. */
+function arrivalMs(it) {
+  const last = it?.legs?.filter?.(isRide).at(-1);
+  return last ? Date.parse(arrOf(last)) || 0 : 0;
+}
+
+function loadPins() {
+  try {
+    const v = JSON.parse(localStorage.getItem(PINS_KEY) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch { return {}; }
+}
+function storePins(all) {
+  try { localStorage.setItem(PINS_KEY, JSON.stringify(all)); } catch {}
+}
+/** All pins with the arrived ones dropped (and saved that way). */
+function livePins() {
+  const all = loadPins(), now = Date.now();
+  let changed = false;
+  for (const k of Object.keys(all)) {
+    const was = Array.isArray(all[k]) ? all[k] : [];
+    const keep = was.filter((p) => p?.id && arrivalMs(p.it) > now);
+    if (keep.length !== all[k]?.length) changed = true;
+    if (keep.length) all[k] = keep; else delete all[k];
+  }
+  if (changed) storePins(all);
+  return all;
+}
 
 // Through the duo-photos Worker when there is one (`setProxy`): browsers can be
 // refused by Transitous (CORS), and an error then only shows as "NetworkError".
@@ -117,8 +157,13 @@ export function createRoutes({ toast, save, transitFetch }) {
   let tripId = null;
   let picked = { from: null, to: null };     // geocode matches
   let results = [], cursors = {}, lastParams = null, searchGen = 0;
-  let openIdx = null;
+  let openIdx = null, openPin = null;
   const added = new Set();                    // "itinerary id/leg" already saved, to show ✓
+  let means = new Set(MEANS.map((m) => m.id));
+  try {
+    const kept = JSON.parse(localStorage.getItem(MEANS_KEY) ?? "null");
+    if (Array.isArray(kept) && kept.some((id) => means.has(id))) means = new Set(kept.filter((id) => means.has(id)));
+  } catch {}
 
   // ----- form -----
   const root = el("div", "rt");
@@ -199,10 +244,42 @@ export function createRoutes({ toast, save, transitFetch }) {
   const when = el("div", "rt-when");
   when.append(whenSel, dateIn, timeIn);
 
+  // Means: from "all", the first tap keeps only that one; then taps add or remove,
+  // and removing the last one goes back to all.
+  const meansRow = el("div", "chips rt-means");
+  meansRow.setAttribute("role", "group");
+  meansRow.setAttribute("aria-label", tr("Means of transport"));
+  const meansBtns = MEANS.map((m) => {
+    const b = button("chip", m.label, () => {
+      if (means.size === MEANS.length) means = new Set([m.id]);
+      else if (means.has(m.id)) means.delete(m.id);
+      else means.add(m.id);
+      if (!means.size) means = new Set(MEANS.map((x) => x.id));
+      try { localStorage.setItem(MEANS_KEY, JSON.stringify([...means])); } catch {}
+      paintMeans();
+      if (lastParams) search(); // already searched: search again with the new means
+    });
+    meansRow.append(b);
+    return [m.id, b];
+  });
+  function paintMeans() {
+    const all = means.size === MEANS.length;
+    for (const [id, b] of meansBtns) {
+      const on = !all && means.has(id);
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    }
+  }
+  paintMeans();
+  const meansParam = () => (means.size === MEANS.length ? null
+    : MEANS.filter((m) => means.has(m.id)).map((m) => m.modes).join(","));
+
   const go = el("button", "primary rt-go", tr("Search"));
   go.type = "submit";
-  form.append(places, when, go);
+  form.append(places, when, meansRow, go);
 
+  const pinBox = el("div", "rt-pins");
+  pinBox.hidden = true;
   const status = el("p", "muted center rt-status");
   status.setAttribute("aria-live", "polite");
   const list = el("div", "rt-results");
@@ -212,7 +289,7 @@ export function createRoutes({ toast, save, transitFetch }) {
   a.target = "_blank";
   a.rel = "noopener";
   credit.append(tr("Routes by "), a, tr(", from open timetable data. Check with the operator before you travel."));
-  root.append(form, status, list, credit);
+  root.append(pinBox, form, status, list, credit);
 
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
@@ -254,6 +331,8 @@ export function createRoutes({ toast, save, transitFetch }) {
           arriveBy: String(whenSel.value === "arr"),
           numItineraries: "5",
         };
+        const modes = meansParam();
+        if (modes) params.transitModes = modes;
         lastParams = params;
       }
       const data = await getJson("/v6/plan", params)
@@ -286,9 +365,44 @@ export function createRoutes({ toast, save, transitFetch }) {
     if (!results.length) return list.replaceChildren();
     const out = [];
     if (cursors.prev) out.push(button("small rt-more", tr("↑ Earlier"), () => search(cursors.prev, "prev")));
-    results.forEach((it, i) => out.push(card(it, i)));
+    results.forEach((it, i) => out.push(card(it, {
+      open: openIdx === i,
+      toggle: () => { openIdx = openIdx === i ? null : i; renderResults(); },
+    })));
     if (cursors.next) out.push(button("small rt-more", tr("↓ Later"), () => search(cursors.next, "next")));
     list.replaceChildren(...out);
+  }
+
+  // ----- pins -----
+  const pinsHere = () => (livePins()[tripId] ?? []).sort((a, b) => Date.parse(a.it.startTime) - Date.parse(b.it.startTime));
+  const isPinned = (it) => pinsHere().some((p) => p.id === journeyId(it));
+  function togglePin(it) {
+    const all = livePins(), id = journeyId(it);
+    const mine = all[tripId] ?? [];
+    if (mine.some((p) => p.id === id)) {
+      all[tripId] = mine.filter((p) => p.id !== id);
+      if (openPin === id) openPin = null;
+    } else {
+      // Keep the place names: "START"/"END" only make sense next to this search
+      const copy = structuredClone(it);
+      for (const leg of copy.legs) for (const p of [leg.from, leg.to]) p.name = stopName(p);
+      all[tripId] = [...mine, { id, it: copy }];
+      toast(tr("Pinned 📌 It stays here until the journey is over."));
+    }
+    if (!all[tripId].length) delete all[tripId];
+    storePins(all);
+    renderPins();
+    renderResults();
+  }
+  function renderPins() {
+    const mine = pinsHere();
+    pinBox.hidden = !mine.length;
+    if (!mine.length) return pinBox.replaceChildren();
+    pinBox.replaceChildren(el("h3", "rt-pins-title muted", tr("📌 Pinned")), ...mine.map((p) => card(p.it, {
+      open: openPin === p.id,
+      toggle: () => { openPin = openPin === p.id ? null : p.id; renderPins(); },
+      pinned: true,
+    })));
   }
 
   function pill(leg) {
@@ -306,14 +420,15 @@ export function createRoutes({ toast, save, transitFetch }) {
     return s;
   }
 
-  function card(it, idx) {
+  /** A journey: { open, toggle, pinned } — pinned ones always say their day. */
+  function card(it, { open, toggle, pinned }) {
     const rides = it.legs.filter(isRide);
     const first = rides[0], last = rides.at(-1);
     const depTz = first.from.tz, arrTz = last.to.tz;
     const refDay = wall(depOf(first), depTz).day;
-    const c = el("section", "rt-card" + (openIdx === idx ? " open" : ""));
+    const c = el("section", "rt-card" + (open ? " open" : "") + (pinned ? " pinned" : ""));
     const head = button("rt-card-head");
-    head.setAttribute("aria-expanded", String(openIdx === idx));
+    head.setAttribute("aria-expanded", String(open));
     const times = el("div", "rt-times");
     const late = (leg, k) => (k === "dep" ? leg.from.departure && leg.from.scheduledDeparture && leg.from.departure !== leg.from.scheduledDeparture
       : leg.to.arrival && leg.to.scheduledArrival && leg.to.arrival !== leg.to.scheduledArrival);
@@ -321,7 +436,7 @@ export function createRoutes({ toast, save, transitFetch }) {
     if (late(first, "dep")) t1.classList.add("late");
     if (late(last, "arr")) t2.classList.add("late");
     times.append(t1, el("span", "muted", " → "), t2);
-    const dayNote = refDay !== dateIn.value ? fmtDayShort(refDay) : null;
+    const dayNote = pinned || refDay !== dateIn.value ? fmtDayShort(refDay) : null;
     const meta = el("div", "rt-meta muted", [
       dayNote,
       fmtDur(Math.round(it.duration / 60)),
@@ -329,13 +444,12 @@ export function createRoutes({ toast, save, transitFetch }) {
     ].filter(Boolean).join(" · "));
     const pills = el("div", "rt-pills");
     pills.append(...rides.map(pill));
-    head.append(times, meta, pills);
-    head.addEventListener("click", () => {
-      openIdx = openIdx === idx ? null : idx;
-      renderResults();
-    });
+    // The stations you get on and off at: they can differ from what was typed
+    const where = el("div", "rt-where", `${stopName(first.from)} → ${stopName(last.to)}`);
+    head.append(times, meta, where, pills);
+    head.addEventListener("click", toggle);
     c.append(head);
-    if (openIdx === idx) c.append(detail(it, refDay));
+    if (open) c.append(detail(it, refDay));
     return c;
   }
 
@@ -383,6 +497,8 @@ export function createRoutes({ toast, save, transitFetch }) {
       }
     });
     const acts = el("div", "rt-actions");
+    const pin = button("small rt-pin", isPinned(it) ? tr("Unpin") : tr("📌 Pin"), () => togglePin(it));
+    acts.append(pin);
     const allKey = legKey(it, "all");
     const one = button("small", added.has(allKey) ? tr("Added ✓") : tr("Add as one entry"), async () => {
       if (!(await saved([journeyEntry(it)]))) return;
@@ -480,7 +596,9 @@ export function createRoutes({ toast, save, transitFetch }) {
       whenSel.value = "dep";
       showStatus("");
       list.replaceChildren();
+      openPin = null;
     }
+    renderPins(); // also drops the journeys that have arrived since
     return root;
   }
 

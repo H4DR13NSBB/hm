@@ -283,6 +283,7 @@ function formatLeft(ms) {
 // ---------------------------------------------------------------------------
 let me = null;                    // { id }
 let openSettingsOnStart = false; // opened from an update notification
+let pendingApp = null;           // the drawer app open at the last reload, reopened once signed in
 let memberList = [];              // [{ user_id, display_name }], sorted by name
 const colorOf = new Map();        // user id -> CSS colour var
 let channel = null;
@@ -389,6 +390,11 @@ async function handleSession(session) {
   words.start();
   push.start();
   together.start();
+  if (pendingApp) {
+    const app = pendingApp;
+    pendingApp = null;
+    if ($("pane-board").hidden === false) openDrawerApp(app); // unless something else was opened meanwhile
+  }
   if (openSettingsOnStart) {
     openSettingsOnStart = false;
     $("settings-btn").click();
@@ -1605,8 +1611,8 @@ function showTab(name) {
   closeAddMenu();
   if (name === "trips") trips?.onShow();
   if (name === "mail") mail?.onShow();
-  // drawer apps load their data when opened, so a reload goes back to a real tab
-  if (TABS.includes(name)) try { localStorage.setItem("duo-tab", name); } catch {}
+  // A reload comes back here; drawer apps are reopened once signed in (they load on open)
+  try { localStorage.setItem("duo-tab", name); } catch {}
 }
 $("tabbar").addEventListener("click", (e) => {
   const tab = e.target.closest("[data-tab]")?.dataset.tab;
@@ -1650,6 +1656,10 @@ $("app-grid").addEventListener("click", (e) => {
   const what = e.target.closest("[data-open]")?.dataset.open;
   if (!what) return;
   setDrawer(false);
+  openDrawerApp(what);
+});
+/** Opens an app from the drawer ("gifts", "pixel", "scan", "ar", …). */
+function openDrawerApp(what) {
   if (what === "gifts") gifts.open();
   else if (what === "pixel") pixel.open();
   else if (what === "scan") ar.scan();
@@ -1664,7 +1674,7 @@ $("app-grid").addEventListener("click", (e) => {
     $("routes-app").replaceChildren(routesApp.view(null));
     openAppPage("routes");
   }
-});
+}
 
 // Apps from the drawer open as panes, like the tabs: the modules call this
 // with their pane's name ("gifts", "pixel", "ar")
@@ -1998,7 +2008,10 @@ if (linkedTab) {
   else savedTab = linkedTab;
   history.replaceState(null, "", location.pathname);
 }
+// A drawer app needs its data: show the board until signed in, then reopen it
+if (APP_PANES.includes(savedTab)) { pendingApp = savedTab; savedTab = "board"; }
 showTab(savedTab);
+if (pendingApp) try { localStorage.setItem("duo-tab", pendingApp); } catch {} // still the one to come back to
 // Have the service worker cache the CDN libraries this page loaded (so the app starts offline)
 navigator.serviceWorker?.ready.then((reg) => {
   const urls = performance.getEntriesByType("resource").map((r) => r.name)

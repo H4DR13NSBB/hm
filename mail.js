@@ -11,6 +11,7 @@
 
 import { tr, locale } from "./i18n.js";
 import { cachedQuery, kvGet, kvSet, isNetworkError } from "./offline.js";
+import { newCrop, isDefaultCrop, cropStyle, panCrop, zoomCrop, gestures, cropBar, bakeCrop } from "./crop.js";
 
 const $ = (id) => document.getElementById(id);
 const DAY = 86_400_000;
@@ -68,6 +69,17 @@ function imgEl(ref, cls = "pc-img") {
   return img;
 }
 
+/** The photo of a side. A draft's photo sits in a frame so it can be moved and zoomed (side.crop). */
+function sideImg(side) {
+  if (!side.crop) return imgEl(side.img);
+  const frame = el("div", "pc-img pc-frame");
+  const img = imgEl(side.img, "pc-frame-img");
+  img.draggable = false;
+  cropStyle(img, side.crop);
+  frame.append(img);
+  return frame;
+}
+
 /** spec = a preset id, or a home-made { emoji, label, value, color, img } */
 function stampEl(spec) {
   const s = spec && typeof spec === "object" ? spec : STAMPS.find((x) => x.id === spec) ?? STAMPS[0];
@@ -110,7 +122,7 @@ function fillFront(face, side, { hint = false } = {}) {
   face.style.setProperty("--pc-ink", inkFor(bg));
   const parts = [];
   const text = (side.text ?? "").trim();
-  if (side.img) parts.push(imgEl(side.img));
+  if (side.img) parts.push(sideImg(side));
   if (text && side.img) parts.push(el("div", "pc-caption", text));
   if (text && !side.img) {
     parts.push(el("div", "pc-big " + sizeTier(text.length, [[14, "xl"], [40, "l"], [100, "m"], [Infinity, "s"]]), text));
@@ -128,7 +140,7 @@ function fillBack(face, side, { stamp, toName, postmark, hint = false }) {
 
   const msg = el("div", "pc-msg");
   const text = (side.text ?? "").trim();
-  if (side.img) msg.append(imgEl(side.img));
+  if (side.img) msg.append(sideImg(side));
   if (text) {
     const t = el("div", "pc-msg-text", text);
     t.classList.add(sizeTier(text.length + (side.img ? 150 : 0), [[120, "l"], [260, "m"], [Infinity, "s"]]));
@@ -557,11 +569,70 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     previewCard = cardEl({ ...draft, toName: to.display_name }, { hint: true });
     previewCard.classList.add("flippable");
     previewCard.classList.toggle("flipped", draft.side === "back");
-    previewCard.addEventListener("click", () => setSide(draft.side === "front" ? "back" : "front"));
+    previewCard.addEventListener("click", (e) => {
+      if (e.target.closest(".pc-frame")) return startCrop(); // tap the photo to move / zoom it
+      stopCrop();
+      setSide(draft.side === "front" ? "back" : "front");
+    });
+    gestures(previewCard, {
+      active: (e) => {
+        if (!e.target.closest(`.pc-${draft?.side} .pc-frame`)) return false;
+        if (cropping) return true;
+        if (e.pointerType === "mouse") { startCrop(); return true; } // a mouse can drag straight away
+        return false;
+      },
+      onPan: (dx, dy) => {
+        const f = cropFrame(), img = f?.querySelector("img"), c = draft?.[draft.side].crop;
+        if (!img?.naturalWidth || !c) return;
+        panCrop(c, dx, dy, img.naturalWidth, img.naturalHeight, f.clientWidth, f.clientHeight);
+        cropStyle(img, c);
+      },
+      onZoom: (k) => {
+        const c = draft?.[draft.side].crop;
+        if (!c) return;
+        zoomCrop(c, k);
+        cropBar_.setZoom(c.z);
+        restyle();
+      },
+    });
+    stopCrop();
     $("pc-preview").replaceChildren(previewCard);
     renderStamps();
     renderSide();
     $("pc-compose").showModal();
+  }
+
+  // ---------- moving / zooming the photo on the side shown ----------
+  let cropping = false;
+  const cropFrame = () => previewCard?.querySelector(`.pc-${draft?.side} .pc-frame`);
+  const restyle = () => { const f = cropFrame(), c = draft?.[draft.side].crop; if (f && c) cropStyle(f.querySelector("img"), c); };
+  const cropBar_ = cropBar({
+    onZoom: (z) => { const c = draft?.[draft.side].crop; if (c) { c.z = z; restyle(); } },
+    onReset: () => { const c = draft?.[draft.side].crop; if (c) { Object.assign(c, newCrop()); cropBar_.setZoom(1); restyle(); } },
+    onDone: () => stopCrop(),
+  });
+  $("pc-preview").after(cropBar_);
+  function startCrop() {
+    const c = draft?.[draft.side].crop;
+    if (!c || !cropFrame()) return;
+    cropping = true;
+    previewCard.classList.add("cropping");
+    cropBar_.setZoom(c.z);
+    cropBar_.hidden = false;
+  }
+  function stopCrop() {
+    cropping = false;
+    previewCard?.classList.remove("cropping");
+    cropBar_.hidden = true;
+  }
+  $("pc-photo-crop").addEventListener("click", () => (cropping ? stopCrop() : startCrop()));
+
+  /** The side's photo as it shows in its frame on the card (the photo is cut to fit before posting). */
+  async function framed(side, face) {
+    if (!side.blob || isDefaultCrop(side.crop)) return side.blob;
+    const f = previewCard?.querySelector(`.pc-${face} .pc-frame`);
+    const aspect = f?.clientWidth && f.clientHeight ? f.clientWidth / f.clientHeight : 1.4;
+    return (await bakeCrop(side.blob, side.crop, aspect)) ?? side.blob;
   }
 
   /** A picture from the Card maker becomes the front of the postcard being written (or of a new one). */
@@ -573,6 +644,7 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     if (s.img) URL.revokeObjectURL(s.img);
     s.blob = small;
     s.img = URL.createObjectURL(small);
+    s.crop = newCrop();
     draft.side = "front";
     if ($("pc-compose").open) $("pc-compose").close();
     openCompose();
@@ -591,6 +663,7 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
   }
 
   function setSide(side) {
+    stopCrop();
     draft.side = side;
     previewCard.classList.toggle("flipped", side === "back");
     renderSide();
@@ -609,6 +682,7 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
       : tr("Dear {name},", { name: recipient()?.display_name ?? tr("you") }) + "\n…";
     $("pc-photo").textContent = s.blob ? tr("📷 Change photo") : tr("📷 Add photo");
     $("pc-photo-remove").hidden = !s.blob;
+    $("pc-photo-crop").hidden = !s.blob;
     $("pc-maker").hidden = draft.side !== "front";
     $("pc-swatches").replaceChildren(...SWATCHES.map((c) => {
       const b = el("button", "swatch");
@@ -696,6 +770,8 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     const s = draft[draft.side];
     if (s.img) URL.revokeObjectURL(s.img);
     s.blob = s.img = null;
+    s.crop = null;
+    stopCrop();
     renderSide();
     refreshPreview();
   });
@@ -711,6 +787,7 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
       if (s.img) URL.revokeObjectURL(s.img);
       s.blob = blob;
       s.img = URL.createObjectURL(blob);
+      if (!forStamp) { s.crop = newCrop(); stopCrop(); }
       if (forStamp) renderStamps(); else renderSide();
       refreshPreview();
     } catch (err) {
@@ -741,6 +818,12 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
     }
     if (!confirm(tr("Post this to {name}?\nIt will take somewhere between 2 and 15 days to arrive, and once it's in the post you can't get it back.", { name: to.display_name }))) return;
 
+    let frontBlob, backBlob;
+    try {
+      [frontBlob, backBlob] = await Promise.all([framed(front, "front"), framed(back, "back")]);
+    } catch {
+      [frontBlob, backBlob] = [front.blob, back.blob];
+    }
     const q = {
       key: `q${Date.now()}`,
       queued_at: new Date().toISOString(),
@@ -750,8 +833,8 @@ export function createMail({ sb, getMe, getMembers, toast, photos, compressImage
         emoji: custom.emoji.trim() || null, label: custom.label.trim() || null,
         value: custom.value.trim() || null, color: custom.color, blob: custom.blob,
       },
-      front: { blob: front.blob, text: front.text.trim() || null, bg: front.bg },
-      back: { blob: back.blob, text: back.text.trim() || null, bg: back.bg },
+      front: { blob: frontBlob, text: front.text.trim() || null, bg: front.bg },
+      back: { blob: backBlob, text: back.text.trim() || null, bg: back.bg },
     };
     const done = (msg) => {
       discardDraft();

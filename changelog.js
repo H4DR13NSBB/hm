@@ -10,6 +10,22 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 31,
+    date: "2026-12-09",
+    en: [
+      "Card maker: tap a photo on the card to move it or zoom in (drag, pinch or use the slider). Same on the front of a postcard with ✋ Move / zoom",
+      "1930s cards: the big letters can arch, wave, sit flat, climb on a diagonal or overlap, and a place with two words can go on 2 lines",
+      "1930s cards: put a photo of the place behind the letters, printed the old way in soft, faded colours",
+      "Routes: pick the means of transport (train, bus, tram & metro, ferry), and 📌 pin a journey to keep it at the top until it's over. Each journey shows the stations you get on and off at",
+    ],
+    fr: [
+      "Cartes vintage : touche une photo sur la carte pour la déplacer ou zoomer (glisse, pince ou utilise le curseur). Pareil sur le recto d'une carte postale avec ✋ Déplacer / zoomer",
+      "Cartes années 30 : les grosses lettres peuvent faire un arc, une vague, rester droites, monter en diagonale ou se superposer, et un lieu en deux mots peut tenir sur 2 lignes",
+      "Cartes années 30 : mets une photo du lieu derrière les lettres, imprimée à l'ancienne avec des couleurs douces et passées",
+      "Trajets : choisis le moyen de transport (train, bus, tram et métro, ferry), et 📌 épingle un trajet pour le garder en haut jusqu'à ce qu'il soit fini. Chaque trajet montre les gares où tu montes et descends",
+    ],
+  },
+  {
     v: 30,
     date: "2026-12-08",
     en: [

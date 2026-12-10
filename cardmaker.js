@@ -3,7 +3,9 @@
 // Mail): pick an era, fill in its fields, add photos, and get a print-ready
 // postcard front.
 //  - 1930s "Big letters": linen card, the place name in giant letters with a
-//    photo inside them, "Greetings from" in red script.
+//    photo inside them, "Greetings from" in red script. The letters can arch,
+//    wave, sit flat, climb on a diagonal or overlap, on 1 line or 2; behind
+//    them a sky, or a photo of the place printed the 1930s way.
 //  - 1970s "Photochrome": one photo with forced, saturated film colours, a
 //    scalloped white mat and a script caption.
 //  - 2000s "Multi-view": up to 6 photos in a grid, the place name stacked down
@@ -16,6 +18,7 @@
 
 import { tr } from "./i18n.js";
 import { kvGet, kvSet } from "./offline.js";
+import { cropRect, gestures, panCrop, zoomCrop, newCrop, readCrop, cropBar } from "./crop.js";
 
 const $ = (id) => document.getElementById(id);
 export const W = 1750, H = 1250;
@@ -74,7 +77,8 @@ export const ERAS = [
 
 const DEFAULTS = {
   era: "1930",
-  greeting: "Greetings from", place: "", tagline: "", sky: "blue",
+  greeting: "Greetings from", place: "", tagline: "", sky: "blue", // sky "photo": the background photo
+  layout30: "arch", lines30: "1",
   caption: "", credit: "", frame70: "patch",
   region: "", colors00: ["#c8102e"], grad00: "down", ink00: "", numbers: false, // ink00 "": yellow, or dark on a light background
   seed: 1,
@@ -127,12 +131,16 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-/** Draw `src` so it fills the box, cropped; fx / fy pick which part stays (0 = left/top, 1 = right/bottom). */
-function cover(ctx, src, x, y, w, h, fx = 0.5, fy = 0.5) {
-  const s = Math.max(w / src.width, h / src.height);
-  const sw = w / s, sh = h / s;
-  ctx.drawImage(src, (src.width - sw) * fx, (src.height - sh) * fy, sw, sh, x, y, w, h);
+/** Draw `src` so it fills the box, cropped; crop = { x, y, z } (see crop.js), x / y: which part stays, z: zoom. */
+function cover(ctx, src, x, y, w, h, crop) {
+  const r = cropRect(src.width, src.height, w, h, crop);
+  ctx.drawImage(src, r.sx, r.sy, r.sw, r.sh, x, y, w, h);
 }
+
+// where each photo landed on the last card drawn, for moving it with a finger: { x, y, w, h, i, dx }
+let hits = [];
+const hit = (x, y, w, h, i, dx = 0) => hits.push({ x, y, w, h, i, dx });
+const cropOf = (pic) => pic.crop ?? newCrop();
 
 /** Same shape as `mask`, filled with one colour. */
 function tint(name, mask, color) {
@@ -205,11 +213,11 @@ function photochrome(d, rand) {
 }
 
 /** Soft focus that works everywhere (Safari's canvas has no blur filter on older iPhones): draw small, scale back up. */
-function coverSoft(ctx, src, x, y, w, h, softness = 0.4) {
+function coverSoft(ctx, src, x, y, w, h, crop, softness = 0.4) {
   const t = canvas(Math.max(1, Math.round(w * softness)), Math.max(1, Math.round(h * softness)));
   const tctx = t.getContext("2d");
   tctx.imageSmoothingQuality = "high";
-  cover(tctx, src, 0, 0, t.width, t.height);
+  cover(tctx, src, 0, 0, t.width, t.height, crop);
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
@@ -305,88 +313,128 @@ export function demoPhoto(i) {
 // The three eras. Each draws the whole card on ctx (W × H).
 // pics: canvases (the photos, or stand-ins). st: the fields.
 // ---------------------------------------------------------------------------
-function render1930(ctx, st, pics) {
-  const B = 46;
-  ctx.fillStyle = "#f3ead3";
-  ctx.fillRect(0, 0, W, H);
+// 1930s letter shapes: [value, label]
+export const LAYOUTS30 = [["arch", "Arch"], ["wave", "Wave"], ["flat", "Flat"], ["diagonal", "Diagonal"], ["overlap", "Overlap"]];
+const BASE = 400; // the big letters are measured at this size, then stretched to fill the space
 
-  // sky with soft clouds
-  const [s0, s1, s2] = SKIES[st.sky] ?? SKIES.blue;
-  ctx.save();
-  rr(ctx, B, B, W - 2 * B, H - 2 * B, 20);
-  ctx.clip();
-  const g = ctx.createLinearGradient(0, B, 0, H - B);
-  g.addColorStop(0, s0); g.addColorStop(0.55, s1); g.addColorStop(1, s2);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
-  const rand = mulberry(st.seed);
-  for (let i = 0; i < 9; i++) {
-    const cx = B + rand() * (W - 2 * B), cy = B + 60 + rand() * H * 0.55, r = 80 + rand() * 130;
-    for (let j = 0; j < 4; j++) {
-      const px = cx + (j - 1.5) * r * 0.6, py = cy + Math.sin(j * 2) * r * 0.12;
-      const cg = ctx.createRadialGradient(px, py, 0, px, py, r * 0.7);
-      cg.addColorStop(0, "rgba(255,255,255,.55)"); cg.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = cg;
-      ctx.beginPath(); ctx.ellipse(px, py, r * 0.7, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
-    }
+/** The place on two lines, split at the space that makes them most even. */
+function splitLines(text) {
+  const words = text.split(" ").filter(Boolean);
+  if (words.length < 2) return [words.join(" ")];
+  let best = null;
+  for (let k = 1; k < words.length; k++) {
+    const a = words.slice(0, k).join(" "), b = words.slice(k).join(" ");
+    const score = Math.max([...a].length, [...b].length);
+    if (!best || score < best[0]) best = [score, [a, b]];
   }
-  ctx.restore();
+  return best[1];
+}
 
-  // the big letters: measured at 400px, then stretched to fill the space
-  const word = [...((st.place || tr(FALLBACK.place)).toUpperCase().trim() || "?")].slice(0, 16);
-  const tagline = (st.tagline || "").trim();
-  const base = 400;
-  ctx.font = `${base}px ${F.block}`;
-  const capH = ctx.measureText("H").actualBoundingBoxAscent || base * 0.72;
-  const widths = word.map((ch) => (ch === " " ? base * 0.3 : ctx.measureText(ch).width));
-  const x0 = B + 46, x1 = W - B - 46, gap = 8;
-  const yTop = H * 0.26;
-  let yBottom = tagline ? H * 0.8 : H * 0.86;
-  const sumW = widths.reduce((a, b) => a + b, 0);
-  let sx = (x1 - x0 - gap * (word.length - 1)) / sumW;
-  let sy = (yBottom - yTop) / capH;
+/** The box (on the card) around a letter drawn with matrix m, accents and outline included. */
+function letterBox(m, gw, capH) {
+  const [a, b, c, d, e, f] = m;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const u of [-10, gw + 10]) for (const v of [-capH * 1.32, capH * 0.06]) {
+    const X = a * u + c * v + e, Y = b * u + d * v + f;
+    x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/**
+ * One line of big letters in the band x0..x1, yTop..yBot. Each letter gets a canvas matrix m that
+ * draws its glyph (at BASE px, baseline at 0) in place. align: -1 left … 1 right, within the room left over.
+ */
+function layoutLine(chars, widths, capH, x0, x1, yTop, yBot, mode, rand, align = 0) {
+  const n = chars.length, bandH = yBot - yTop;
+  const sumW = widths.reduce((a, b) => a + b, 0), avgW = sumW / n;
+  const over = mode === "overlap" ? 0.2 * avgW : 0;      // how far each letter slides over the last (base px)
+  const gapPx = mode === "overlap" ? 0 : 8;
+  const slope = mode === "diagonal" ? Math.min(0.2, (bandH * 0.4) / (x1 - x0)) : 0; // climbs this much per px across (gentler on 2 lines)
+  const amp = mode === "wave" ? bandH * 0.075 : 0;        // how far the wave goes up and down
+  const jit = mode === "overlap" ? bandH * 0.05 : 0;      // letters a little up and down
+  const arc = mode === "arch" ? 0.2 : 0;                  // letters at the ends this much shorter
+  let sx = (x1 - x0 - gapPx * (n - 1)) / Math.max(1, sumW - over * (n - 1)), sy = 0;
+  const wordW = () => (sumW - over * (n - 1)) * sx + gapPx * (n - 1);
+  for (let k = 0; k < 8; k++) { // a slope eats height: narrow the word until the letters are at least about square
+    sy = (bandH - slope * wordW() - 2 * amp - jit) / capH;
+    if (sy >= sx * 0.9) break;
+    sx *= 0.9;
+  }
   sx = Math.min(sx, sy * 1.25);
   sy = Math.min(sy, sx * 2.8);
-  yBottom -= ((yBottom - yTop) - capH * sy) * 0.45; // long names come out lower: keep them in the middle
-  const totalW = sumW * sx + gap * (word.length - 1);
-  const ARC = 0.2, n = word.length;
-  const boxes = [];
-  let x = (W - totalW) / 2;
-  word.forEach((ch, i) => {
+  const totalW = wordW(), gap = gapPx - over * sx;
+  const used = capH * sy + slope * totalW + 2 * amp + jit;
+  const base0 = yBot - (bandH - used) * 0.45 - amp; // short words would sit low: keep them in the middle
+  const xs = x0 + (x1 - x0 - totalW) * (0.5 + align * 0.4);
+  const out = [];
+  let x = xs;
+  chars.forEach((ch, i) => {
     const w = widths[i] * sx;
-    const syi = sy * (1 - ARC * (1 - Math.sin(Math.PI * (i + 0.5) / n)));
-    if (ch !== " ") boxes.push({ ch, x, w, sy: syi, top: yBottom - capH * syi * 1.3 });
+    if (ch !== " ") {
+      let syi = sy * (1 - arc * (1 - Math.sin(Math.PI * (i + 0.5) / n))), base = base0, shear = 0, rot = 0;
+      if (mode === "wave") {
+        const ph = (2 * Math.PI * (x + w / 2 - xs)) / totalW;
+        shear = (-amp * 2 * Math.PI / totalW) * Math.cos(ph); // follow the slope of the wave
+        base = base0 - amp * Math.sin(ph) - shear * w / 2;
+      } else if (mode === "diagonal") {
+        shear = -slope;
+        base = base0 - slope * (x - xs);
+      } else if (mode === "overlap") {
+        rot = (rand() - 0.5) * 0.16;
+        syi *= 1 - rand() * 0.08;
+        base -= rand() * jit;
+      }
+      const cos = Math.cos(rot), sin = Math.sin(rot);
+      const m = [sx * cos, sx * sin + shear * sx, -syi * sin, syi * cos, x + (w / 2) * (1 - cos), base - (w / 2) * sin];
+      out.push({ ch, m, gw: widths[i], ...letterBox(m, widths[i], capH) });
+    }
     x += w + gap;
   });
+  return out;
+}
 
+const unionBox = (bs) => {
+  const x = Math.min(...bs.map((b) => b.x)), y = Math.min(...bs.map((b) => b.y));
+  return { x, y, w: Math.max(...bs.map((b) => b.x + b.w)) - x, h: Math.max(...bs.map((b) => b.y + b.h)) - y };
+};
+
+/** Draws a set of big letters on ctx: deep shadow, navy outline, cream inline, photos inside. */
+function drawLetters(ctx, group, pics, capH, all) {
   const [mask, mctx] = layer("mask");
   mctx.fillStyle = "#fff";
-  mctx.font = `${base}px ${F.block}`;
-  for (const b of boxes) {
-    mctx.setTransform(sx, 0, 0, b.sy, b.x, yBottom);
-    mctx.fillText(b.ch, 0, 0);
-  }
+  mctx.font = `${BASE}px ${F.block}`;
+  for (const b of group) { mctx.setTransform(...b.m); mctx.fillText(b.ch, 0, 0); }
   mctx.setTransform(1, 0, 0, 1, 0, 0);
 
   // photos inside the letters: one photo runs through the whole word, several go one per letter
   const [photos, pctx] = layer("photos");
-  const wx = (W - totalW) / 2, wTop = Math.min(...boxes.map((b) => b.top));
-  if (pics.length === 1) cover(pctx, pics[0], wx, wTop, totalW, yBottom - wTop + 10);
+  if (pics.length === 1) cover(pctx, pics[0], all.x, all.y, all.w, all.h, cropOf(pics[0]));
   else {
-    const FX = [0.5, 0.2, 0.8, 0.35, 0.65];
-    boxes.forEach((b, i) => {
+    // a photo used again further along shows another part of itself
+    const FX = [0, -0.3, 0.3, -0.15, 0.15];
+    for (const b of group) {
+      const pic = pics[b.i % pics.length], c = cropOf(pic), dx = FX[Math.floor(b.i / pics.length) % 5];
       pctx.save();
-      pctx.beginPath(); pctx.rect(b.x - 4, b.top, b.w + 8, yBottom - b.top + 14); pctx.clip();
-      cover(pctx, pics[i % pics.length], b.x - 4, b.top, b.w + 8, yBottom - b.top + 14, FX[Math.floor(i / pics.length) % 5]);
+      pctx.setTransform(...b.m);
+      pctx.beginPath(); pctx.rect(-10, -capH * 1.32, b.gw + 20, capH * 1.38); pctx.clip();
+      pctx.setTransform(1, 0, 0, 1, 0, 0);
+      cover(pctx, pic, b.x, b.y, b.w, b.h, { ...c, x: Math.min(1, Math.max(0, c.x + dx)) });
       pctx.restore();
-    });
+      hit(b.x, b.y, b.w, b.h, b.i % pics.length, dx);
+    }
   }
-  filterBox(pctx, wx - 10, wTop - 10, totalW + 20, yBottom - wTop + 30, handTinted);
+  const u = unionBox(group);
+  filterBox(pctx, u.x - 10, u.y - 10, u.w + 20, u.h + 20, handTinted);
   // a touch of shade at the foot of each letter, like the printed originals
-  const shade = pctx.createLinearGradient(0, wTop, 0, yBottom);
-  shade.addColorStop(0.6, "rgba(20,30,60,0)"); shade.addColorStop(1, "rgba(20,30,60,.28)");
-  pctx.fillStyle = shade;
-  pctx.fillRect(0, 0, W, H);
+  for (const b of group) {
+    pctx.setTransform(...b.m);
+    const shade = pctx.createLinearGradient(0, -capH * 0.45, 0, 0);
+    shade.addColorStop(0, "rgba(20,30,60,0)"); shade.addColorStop(1, "rgba(20,30,60,.28)");
+    pctx.fillStyle = shade;
+    pctx.fillRect(-10, -capH * 1.32, b.gw + 20, capH * 1.38);
+  }
+  pctx.setTransform(1, 0, 0, 1, 0, 0);
   pctx.globalCompositeOperation = "destination-in";
   pctx.drawImage(mask, 0, 0);
 
@@ -396,6 +444,113 @@ function render1930(ctx, st, pics) {
   ctx.drawImage(outline, 0, 0);
   ctx.drawImage(dilate("inline", mask, "#fbf6e8", 5), 0, 0);
   ctx.drawImage(photos, 0, 0);
+}
+
+/**
+ * A photo made to look like the printed scenery of a 1930s linen card: soft, posterised,
+ * very saturated, navy shadows, creamy highlights and inked edges. Kept until the crop changes.
+ */
+function vintageScene(src, w, h, crop) {
+  const key = `${w}x${h}:${crop.x},${crop.y},${crop.z}`;
+  if (src.vintage?.key === key) return src.vintage.c;
+  const sw = Math.round(w * 0.45), sh = Math.round(h * 0.45);
+  const c = canvas(sw, sh), x = c.getContext("2d", { willReadFrequently: true });
+  x.imageSmoothingQuality = "high";
+  cover(x, src, 0, 0, sw, sh, crop);
+  const img = x.getImageData(0, 0, sw, sh), d = img.data;
+  const L = new Float32Array(sw * sh);
+  for (let p = 0; p < L.length; p++) L[p] = 0.299 * d[p * 4] + 0.587 * d[p * 4 + 1] + 0.114 * d[p * 4 + 2];
+  const cl = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+  const Q = 42; // posterise step
+  for (let yy = 0; yy < sh; yy++) for (let xx = 0; xx < sw; xx++) {
+    const p = yy * sw + xx, i = p * 4, l = L[p], t = l / 255;
+    const gx = L[yy * sw + Math.min(xx + 1, sw - 1)] - L[yy * sw + Math.max(xx - 1, 0)];
+    const gy = L[Math.min(yy + 1, sh - 1) * sw + xx] - L[Math.max(yy - 1, 0) * sw + xx];
+    let r = cl(l + (d[i] - l) * 1.25), g = cl(l + (d[i + 1] - l) * 1.25), b = cl(l + (d[i + 2] - l) * 1.25);
+    if (b > r) g += (b - g) * 0.12;            // skies a touch towards turquoise
+    if (r > b) r += (r - b) * 0.15;            // warm things warmer
+    r = r * 0.3 + Math.round(r / Q) * Q * 0.7;
+    g = g * 0.3 + Math.round(g / Q) * Q * 0.7;
+    b = b * 0.3 + Math.round(b / Q) * Q * 0.7;
+    const ws = (1 - t) ** 2 * 0.3, wh = t ** 3 * 0.3;
+    r += (60 - r) * ws + (255 - r) * wh;
+    g += (78 - g) * ws + (240 - g) * wh;
+    b += (128 - b) * ws + (200 - b) * wh;
+    const ink = Math.min(1, Math.max(0, (Math.hypot(gx, gy) - 26) / 90)) * 0.4;
+    r += (70 - r) * ink; g += (62 - g) * ink; b += (84 - b) * ink;
+    // faded like old printing ink: lifted towards the cream of the card, so the letters stand out
+    const FADE = 0.22;
+    d[i] = r + (246 - r) * FADE;
+    d[i + 1] = g + (236 - g) * FADE;
+    d[i + 2] = b + (212 - b) * FADE;
+  }
+  x.putImageData(img, 0, 0);
+  src.vintage = { key, c };
+  return c;
+}
+
+function render1930(ctx, st, pics, bg) {
+  const B = 46;
+  ctx.fillStyle = "#f3ead3";
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  rr(ctx, B, B, W - 2 * B, H - 2 * B, 20);
+  ctx.clip();
+  if (st.sky === "photo") {
+    // a photo of the place, printed the 1930s way (a stand-in until one is picked)
+    const src = bg ?? demoPhoto(2);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(vintageScene(src, W - 2 * B, H - 2 * B, cropOf(src)), B, B, W - 2 * B, H - 2 * B);
+    if (bg) hit(B, B, W - 2 * B, H - 2 * B, -1);
+  } else {
+    // sky with soft clouds
+    const [s0, s1, s2] = SKIES[st.sky] ?? SKIES.blue;
+    const g = ctx.createLinearGradient(0, B, 0, H - B);
+    g.addColorStop(0, s0); g.addColorStop(0.55, s1); g.addColorStop(1, s2);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    const rand = mulberry(st.seed);
+    for (let i = 0; i < 9; i++) {
+      const cx = B + rand() * (W - 2 * B), cy = B + 60 + rand() * H * 0.55, r = 80 + rand() * 130;
+      for (let j = 0; j < 4; j++) {
+        const px = cx + (j - 1.5) * r * 0.6, py = cy + Math.sin(j * 2) * r * 0.12;
+        const cg = ctx.createRadialGradient(px, py, 0, px, py, r * 0.7);
+        cg.addColorStop(0, "rgba(255,255,255,.55)"); cg.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.ellipse(px, py, r * 0.7, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+
+  // the big letters, on one line or two
+  const text = [...((st.place || tr(FALLBACK.place)).toUpperCase().trim() || "?")].slice(0, 16).join("").replace(/\s+/g, " ");
+  const lines = st.lines30 === "2" ? splitLines(text) : [text];
+  const mode = LAYOUTS30.some(([v]) => v === st.layout30) ? st.layout30 : "arch";
+  const tagline = (st.tagline || "").trim();
+  ctx.font = `${BASE}px ${F.block}`;
+  const capH = ctx.measureText("H").actualBoundingBoxAscent || BASE * 0.72;
+  const x0 = B + 46, x1 = W - B - 46, yTop = H * 0.26, yBot = tagline ? H * 0.8 : H * 0.86;
+  const lineGap = 34, bandH = (yBot - yTop - lineGap * (lines.length - 1)) / lines.length;
+  const rand = mulberry(st.seed * 31 + 7);
+  const boxes = [];
+  lines.forEach((line, li) => {
+    const chars = [...line];
+    const widths = chars.map((ch) => (ch === " " ? BASE * 0.3 : ctx.measureText(ch).width));
+    const top = yTop + li * (bandH + lineGap);
+    const align = lines.length > 1 ? (li ? 1 : -1) : 0; // two lines are staggered, like the old cards
+    boxes.push(...layoutLine(chars, widths, capH, x0, x1, top, top + bandH, mode, rand, align));
+  });
+  boxes.forEach((b, i) => { b.i = i; });
+  const all = unionBox(boxes);
+  if (pics.length === 1) hit(all.x, all.y, all.w, all.h, 0);
+  // overlapping letters: every other one goes behind, so each keeps its whole outline
+  const groups = mode === "overlap" ? [boxes.filter((b) => b.i % 2), boxes.filter((b) => !(b.i % 2))] : [boxes];
+  for (const group of groups) if (group.length) drawLetters(ctx, group, pics, capH, all);
+  const leftSide = boxes.filter((b) => b.x < W * 0.55);
+  const wTop = Math.min(...(leftSide.length ? leftSide : boxes).map((b) => b.y));
 
   // "Greetings from" in red script
   const greeting = (st.greeting || "").trim();
@@ -491,7 +646,8 @@ function render1970(ctx, st, pics) {
 
   ctx.save();
   if (frame !== "full") { rr(ctx, px, py, pw, ph, 6); ctx.clip(); }
-  coverSoft(ctx, pic, px, py, pw, ph);
+  coverSoft(ctx, pic, px, py, pw, ph, cropOf(pic));
+  hit(px, py, pw, ph, 0);
   ctx.restore();
   filterBox(ctx, px, py, pw, ph, photochrome, st.seed);
   if (frame !== "full") {
@@ -588,7 +744,8 @@ function render2000(ctx, st, pics) {
   for (const c of cells) {
     ctx.fillStyle = "#fff";
     ctx.fillRect(c.x, c.y, c.w, c.h);
-    cover(ctx, c.pic, c.x + bd, c.y + bd, c.w - 2 * bd, c.h - 2 * bd);
+    cover(ctx, c.pic, c.x + bd, c.y + bd, c.w - 2 * bd, c.h - 2 * bd, cropOf(c.pic));
+    hit(c.x + bd, c.y + bd, c.w - 2 * bd, c.h - 2 * bd, cells.indexOf(c));
     filterBox(ctx, c.x + bd, c.y + bd, c.w - 2 * bd, c.h - 2 * bd, digital);
   }
   if (st.numbers && cells.length > 1) {
@@ -628,8 +785,13 @@ function render2000(ctx, st, pics) {
   ctx.fillRect(0, 0, W, H);
 }
 
-/** Draws the card for state `st` on `target` (resized to W × H). pics: photo canvases (empty: stand-ins). */
-export function renderCard(target, st, pics) {
+/**
+ * Draws the card for state `st` on `target` (resized to W × H). pics: photo canvases, each with an
+ * optional .crop (empty: stand-ins). bg: the 1930s background photo, if any. Returns where each photo
+ * went: [{ x, y, w, h, i, dx }] (i -1: the background; none for stand-ins).
+ */
+export function renderCard(target, st, pics, bg = null) {
+  hits = [];
   target.width = W;
   target.height = H;
   const ctx = target.getContext("2d", { willReadFrequently: true });
@@ -639,7 +801,8 @@ export function renderCard(target, st, pics) {
   const use = pics.length ? pics : Array.from({ length: need }, (_, i) => demoPhoto(i));
   if (st.era === "1970") render1970(ctx, st, use);
   else if (st.era === "2000") render2000(ctx, st, use);
-  else render1930(ctx, st, use);
+  else render1930(ctx, st, use, bg);
+  return hits.filter((h) => (h.i < 0 ? !!bg : pics.length > 0));
 }
 
 let fontsReady = null;
@@ -699,6 +862,8 @@ const toBlob = (c, type = "image/jpeg", q = 0.92) => new Promise((r) => c.toBlob
 export function createCardMaker({ getMe, toast, onPostcard }) {
   let st = fresh();
   let photos = [];          // { blob, canvas, url }
+  let bgPhoto = null;       // the 1930s background photo: { blob, canvas, url }
+  const picOf = (i) => (i < 0 ? bgPhoto : photos[i]);
   let loadedFor = undefined; // user whose saved draft is in memory
   let busy = false;
   let renderTimer = 0;
@@ -711,7 +876,10 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
   function save() {
     clearTimeout(saveTimer);
     const k = key();
-    saveTimer = setTimeout(() => kvSet(k, { st, photos: photos.map((p) => p.blob) }), 500);
+    saveTimer = setTimeout(() => kvSet(k, {
+      st, photos: photos.map((p) => p.blob), crops: photos.map((p) => p.canvas.crop),
+      bg: bgPhoto?.blob ?? null, bgCrop: bgPhoto?.canvas.crop ?? null,
+    }), 500);
   }
 
   async function restore() {
@@ -723,18 +891,119 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
     st = { ...fresh(), ...saved.st };
     st.colors00 = [...colours00(saved.st)]; // a card saved before the colour picker keeps its frame colour
     const list = [];
-    for (const blob of saved.photos ?? []) {
-      try { list.push({ blob, canvas: await loadPhoto(blob), url: URL.createObjectURL(blob) }); } catch {}
+    for (const [n, blob] of (saved.photos ?? []).entries()) {
+      try {
+        const c = await loadPhoto(blob);
+        c.crop = readCrop(saved.crops?.[n]);
+        list.push({ blob, canvas: c, url: URL.createObjectURL(blob) });
+      } catch {}
     }
-    if (loadedFor === me) photos = list;
+    let bg = null;
+    if (saved.bg) {
+      try {
+        const c = await loadPhoto(saved.bg);
+        c.crop = readCrop(saved.bgCrop);
+        bg = { blob: saved.bg, canvas: c, url: URL.createObjectURL(saved.bg) };
+      } catch {}
+    }
+    if (loadedFor === me) { photos = list; bgPhoto = bg; }
   }
 
-  const draw = () => renderCard(preview, st, photos.map((p) => p.canvas));
+  let hitsNow = [];  // where each photo is on the preview
+  const draw = () => {
+    hitsNow = renderCard(preview, st, photos.map((p) => p.canvas), st.sky === "photo" ? bgPhoto?.canvas : null);
+    placeSel();
+  };
   function redraw(delay = 0) {
     clearTimeout(renderTimer);
     renderTimer = setTimeout(draw, delay);
   }
   function changed(delay = 0) { save(); redraw(delay); }
+
+  // --- moving / zooming a photo on the card: tap it, then drag, pinch or scroll ---
+  let sel = null; // { k: index in hitsNow, i: photo index }
+  const stage = preview.parentElement;
+  const selBox = document.createElement("div");
+  selBox.className = "cm-sel";
+  selBox.hidden = true;
+  stage.append(selBox);
+  const bar = cropBar({
+    onZoom: (z) => { const c = selCrop(); if (c) { c.z = z; moved(); } },
+    onReset: () => { const c = selCrop(); if (c) { Object.assign(c, newCrop()); bar.setZoom(1); moved(); save(); } },
+    onDone: () => deselect(),
+  });
+  stage.after(bar);
+  const selRegion = () => sel && (hitsNow[sel.k]?.i === sel.i ? hitsNow[sel.k] : hitsNow.find((h) => h.i === sel.i));
+  const selCrop = () => (sel ? picOf(sel.i)?.canvas.crop : null);
+  function placeSel() {
+    const r = selRegion();
+    if (sel && !r) return deselect();
+    selBox.hidden = !r;
+    if (!r) return;
+    Object.assign(selBox.style, {
+      left: `${(r.x / W) * 100}%`, top: `${(r.y / H) * 100}%`, width: `${(r.w / W) * 100}%`, height: `${(r.h / H) * 100}%`,
+    });
+  }
+  function select(k) {
+    const h = hitsNow[k];
+    sel = { k, i: h.i };
+    preview.style.touchAction = "none"; // the finger moves the photo, not the page
+    bar.hidden = false;
+    bar.setZoom(selCrop()?.z ?? 1);
+    placeSel();
+  }
+  function deselect() {
+    if (!sel && bar.hidden) return;
+    sel = null;
+    preview.style.touchAction = "";
+    selBox.hidden = true;
+    bar.hidden = true;
+  }
+  /** The photo region under a pointer, as an index in hitsNow (topmost first), or -1. */
+  function hitAt(e) {
+    const r = preview.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+    for (let k = hitsNow.length - 1; k >= 0; k--) {
+      const h = hitsNow[k];
+      if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return k;
+    }
+    return -1;
+  }
+  let frame = 0;
+  function moved() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; draw(); });
+  }
+  gestures(preview, {
+    // a selected photo moves right away; with a mouse, any photo can be dragged (the wheel only zooms a selected one)
+    active: (e) => {
+      const k = hitAt(e);
+      if (k < 0) return false;
+      if (sel && hitsNow[k].i === sel.i) return true;
+      if (e.pointerType === "mouse") { select(k); return true; }
+      return false;
+    },
+    onPan: (dx, dy) => {
+      const r = selRegion(), p = sel && picOf(sel.i);
+      if (!r || !p) return;
+      const k = W / preview.getBoundingClientRect().width;
+      panCrop(p.canvas.crop, dx * k, dy * k, p.canvas.width, p.canvas.height, r.w, r.h);
+      moved();
+    },
+    onZoom: (f) => {
+      const c = selCrop();
+      if (!c) return;
+      zoomCrop(c, f);
+      bar.setZoom(c.z);
+      moved();
+    },
+    onEnd: () => save(),
+  });
+  preview.addEventListener("click", (e) => {
+    const k = hitAt(e);
+    if (k < 0) return deselect();
+    if (!sel || hitsNow[k].i !== sel.i) select(k);
+  });
 
   // --- the form, built for the era picked ---
   const el = (tag, cls, text) => {
@@ -743,7 +1012,7 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
     if (text != null) e.textContent = text;
     return e;
   };
-  function textField(k, label, { max = 40, placeholder = "" } = {}) {
+  function textField(k, label, { max = 40, placeholder = "", onInput = null } = {}) {
     const wrap = el("label", "field", tr(label));
     const input = el("input");
     input.type = "text";
@@ -751,7 +1020,7 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
     input.autocomplete = "off";
     input.value = st[k] ?? "";
     input.placeholder = placeholder;
-    input.addEventListener("input", () => { st[k] = input.value; changed(180); });
+    input.addEventListener("input", () => { st[k] = input.value; onInput?.(); changed(180); });
     wrap.append(input);
     return wrap;
   }
@@ -943,16 +1212,83 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
     return wrap;
   }
 
+  // the 1930s background photo: its own picker, printed the old way behind the letters
+  const bgFile = el("input");
+  bgFile.type = "file";
+  bgFile.accept = "image/*";
+  bgFile.hidden = true;
+  $("cm-file").after(bgFile);
+  bgFile.addEventListener("change", async () => {
+    const file = bgFile.files?.[0];
+    bgFile.value = "";
+    if (!file) return;
+    if (file.type && !file.type.startsWith("image/")) return toast(tr("Please pick an image."));
+    try {
+      const c = await loadPhoto(file);
+      c.crop = newCrop();
+      const blob = await toBlob(c, "image/jpeg", 0.9);
+      if (bgPhoto) URL.revokeObjectURL(bgPhoto.url);
+      bgPhoto = { blob, canvas: c, url: URL.createObjectURL(blob) };
+      renderFields();
+      changed();
+    } catch (err) {
+      toast(err.message ?? tr("Couldn't read that image."));
+    }
+  });
+
+  function bgField() {
+    const wrap = el("div", "cm-opt");
+    const row = el("div", "cm-photos");
+    if (bgPhoto) {
+      const t = el("div", "cm-photo");
+      const b = el("button", "cm-photo-pick");
+      b.type = "button";
+      b.setAttribute("aria-label", tr("Change the background photo"));
+      const img = el("img");
+      img.src = bgPhoto.url;
+      img.alt = "";
+      b.append(img);
+      b.addEventListener("click", () => bgFile.click());
+      const x = el("button", "cm-photo-x", "×");
+      x.type = "button";
+      x.setAttribute("aria-label", tr("Remove the background photo"));
+      x.addEventListener("click", () => {
+        URL.revokeObjectURL(bgPhoto.url);
+        bgPhoto = null;
+        renderFields();
+        changed();
+      });
+      t.append(b, x);
+      row.append(t);
+    } else {
+      const add = el("button", "cm-photo-add", tr("+ Photo"));
+      add.type = "button";
+      add.addEventListener("click", () => bgFile.click());
+      row.append(add);
+    }
+    wrap.append(row, el("p", "muted small-note cm-hint", tr(bgPhoto
+      ? "Printed the 1930s way: bold flat colours and inked edges. Tap it on the card to move or zoom it."
+      : "A photo of the place, printed the 1930s way behind the letters. The preview uses a stand-in.")));
+    return wrap;
+  }
+
   function renderFields() {
     const era = ERAS.find((e) => e.id === st.era) ?? ERAS[0];
     for (const b of $("cm-eras").querySelectorAll("[data-era]")) b.setAttribute("aria-selected", String(b.dataset.era === era.id));
     $("cm-blurb").textContent = tr(era.blurb);
     const f = [];
     if (era.id === "1930") {
+      // 1 or 2 lines only means something when the place has two words
+      const lines = chips("lines30", "Big letters on", [["1", "1 line"], ["2", "2 lines"]]);
+      const twoWords = () => { lines.hidden = !/\S\s+\S/.test((st.place || tr(FALLBACK.place)).trim()); };
+      twoWords();
       f.push(textField("greeting", "Small script at the top", { max: 30, placeholder: tr("Greetings from") }),
-        textField("place", "Place, in big letters", { max: 16, placeholder: tr(FALLBACK.place) }),
+        textField("place", "Place, in big letters", { max: 16, placeholder: tr(FALLBACK.place), onInput: twoWords }),
+        lines,
+        chips("layout30", "Letter shape", LAYOUTS30),
         textField("tagline", "Line at the bottom (optional)", { max: 40, placeholder: tr("The land of lakes") }),
-        chips("sky", "Sky", [["blue", "Blue"], ["sunset", "Sunset"], ["mint", "Mint"]]));
+        chips("sky", "Background", [["blue", "Blue sky"], ["sunset", "Sunset"], ["mint", "Mint"], ["photo", "Photo"]]));
+      if (st.sky === "photo") f.push(bgField());
     } else if (era.id === "1970") {
       f.push(textField("caption", "Caption", { max: 50, placeholder: tr(FALLBACK.caption) }),
         textField("credit", "Small print on the right (optional)", { max: 40, placeholder: tr("Photo by …") }),
@@ -978,6 +1314,7 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
   }
 
   function renderPhotos() {
+    deselect();
     const [use, hint] = photoUse();
     const tiles = photos.map((p, i) => {
       const t = el("div", "cm-photo");
@@ -1014,7 +1351,7 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
       tiles.push(add);
     }
     $("cm-photos").replaceChildren(...tiles);
-    $("cm-photo-hint").textContent = photos.length ? hint : tr("No photos yet: the preview uses stand-ins. Add your own to make the card.");
+    $("cm-photo-hint").textContent = photos.length ? `${hint} ${tr("Tap a photo on the card to move or zoom it.")}` : tr("No photos yet: the preview uses stand-ins. Add your own to make the card.");
   }
 
   $("cm-file").addEventListener("change", async (e) => {
@@ -1025,6 +1362,7 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
       if (file.type && !file.type.startsWith("image/")) { toast(tr("Please pick an image.")); continue; }
       try {
         const c = await loadPhoto(file);
+        c.crop = newCrop();
         const blob = await toBlob(c, "image/jpeg", 0.9); // the copy kept on the phone
         photos.push({ blob, canvas: c, url: URL.createObjectURL(blob) });
       } catch (err) {
@@ -1048,6 +1386,8 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
     if (!confirm(tr("Start a new card? The photos and text here will be cleared."))) return;
     for (const p of photos) URL.revokeObjectURL(p.url);
     photos = [];
+    if (bgPhoto) URL.revokeObjectURL(bgPhoto.url);
+    bgPhoto = null;
     st = { ...fresh(), era: st.era };
     renderFields();
     changed();
@@ -1129,8 +1469,11 @@ export function createCardMaker({ getMe, toast, onPostcard }) {
 
   function stop() {
     clearTimeout(saveTimer);
+    deselect();
     for (const p of photos) URL.revokeObjectURL(p.url);
     photos = [];
+    if (bgPhoto) URL.revokeObjectURL(bgPhoto.url);
+    bgPhoto = null;
     st = fresh();
     loadedFor = undefined;
     $("cm-print-sheet")?.remove();
