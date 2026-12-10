@@ -336,6 +336,8 @@ const LOOKS = {
 };
 let skin = "cats";
 try { if (localStorage.getItem("duo-cats-skin") === "dogs") skin = "dogs"; } catch {}
+// how to say "their" for each of you (anyone else: "their")
+const POSSESSIVE = { Hadrien: ["his", "his"], Maddy: ["her", "hers"] };
 const kindName = (k) => tr((skin === "dogs" && (DOG_NAMES[k] || DOG_TOY_NAMES[k])) || NAMES[k]);
 const animals = () => tr(skin === "dogs" ? "wiener dogs" : "cats");
 
@@ -534,6 +536,7 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
     el.classList.toggle("tappable", !!onTap);
 
     const covered = new Set(cats.filter((x) => x.happy).flatMap((x) => catCells(x.cat)));
+    const occupied = new Set(cats.flatMap((x) => catCells(x.cat)));
     const tiles = document.createElement("div");
     tiles.className = "ct-layer ct-tiles";
     const cl = document.createElement("div");
@@ -551,6 +554,7 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
         t.addEventListener("click", () => onTap(i));
       }
       if (i === pending) t.classList.add("pending");
+      if (occupied.has(i)) t.classList.add("occ");
       tiles.append(t);
 
       const m = document.createElement("span");
@@ -563,11 +567,12 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
       marks.append(m);
     }
 
-    for (const { cat, happy, ghost, sel: picked } of cats) {
+    for (const [n, { cat, happy, ghost, sel: picked }] of cats.entries()) {
       const { h, w } = catBox(cat);
       const d = document.createElement("div");
       d.className = "ct-cat" + (happy ? " happy" : "") + (ghost ? " ghost" : "") + (picked ? " sel" : "") + (cat.v ? " v" : "");
       d.style.gridArea = `${cat.r + 1} / ${cat.c + 1} / span ${h} / span ${w}`;
+      d.dataset.n = n;
       d.innerHTML = catSvg(cat, happy);
       cl.append(d);
     }
@@ -622,9 +627,7 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
     const me = meId();
     const myColor = colorOf.get(me);
     renderScore();
-    for (const b of $("ct-skin").children) b.setAttribute("aria-selected", String(b.dataset.skin === skin));
-    const tab = document.querySelector('#g-kinds [data-game="cats"]');
-    if (tab) tab.textContent = tr(skin === "dogs" ? "Wiener dogs" : "Cats");
+    $("ct-skin").setAttribute("aria-checked", String(skin === "dogs"));
     $("ct-mine-title").textContent = tr("Your {animals}", { animals: animals() });
 
     $("ct-ready").hidden = $("ct-shuffle").hidden = phase !== "hide";
@@ -636,13 +639,14 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
     hint.hidden = phase !== "hide";
     $("ct-garden-title").hidden = phase !== "play" && phase !== "over";
 
+    $("ct-garden").classList.toggle("placing", phase === "hide");
     if (phase === "hide") {
       setStatus(tr("Hide your {animals}", { animals: animals() }), myColor);
-      hint.textContent = tr("Tap one to pick it up, then tap a square to put it there. Tap it again to turn it.") + " " +
+      hint.textContent = tr("Drag one to move it, or tap it then tap a square. Tap it again to turn it.") + " " +
         (skin === "dogs"
           ? tr("Once you've both hidden yours, 3 toys get dropped at random in each garden. Find one and you get another turn, plus: 🎾 the tennis ball rolls to one of them and pets it, 🦴 the bone pets the squares around it too, 🧸 the stuffed animal is just the extra turn.")
           : tr("Once you've both hidden yours, 3 toys get dropped at random in each garden. Find one and you get another turn, plus: 🧶 the yarn ball rolls to one of them and pets it, 🪶 the feather pets the squares around it too, 🐭 the mouse is just the extra turn.")) +
-        (g && readyOf(g, rival(g)) ? " " + tr("{name} has hidden theirs already.", { name: nameOf(rival(g)) }) : "");
+        (g && readyOf(g, rival(g)) ? " " + tr("{name} has hidden {theirs} already.", { name: nameOf(rival(g)), theirs: tr(POSSESSIVE[nameOf(rival(g))]?.[1] ?? "theirs") }) : "");
       $("ct-ready").disabled = busy || !otherId();
       garden($("ct-garden"), {
         cats: draft.map((cat, i) => ({ cat, sel: i === sel })),
@@ -654,7 +658,7 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
 
     const mine = hideOf(g, me) ?? [];
     if (phase === "wait") {
-      setStatus(tr("Waiting for {name} to hide their {animals}", { name: nameOf(rival(g)), animals: animals() }), colorOf.get(rival(g)));
+      setStatus(tr("Waiting for {name} to hide {their} {animals}", { name: nameOf(rival(g)), their: tr(POSSESSIVE[nameOf(rival(g))]?.[0] ?? "their"), animals: animals() }), colorOf.get(rival(g)));
       garden($("ct-garden"), { cats: mine.map((cat) => ({ cat })), catColor: myColor });
       return;
     }
@@ -724,6 +728,7 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
   }
 
   function placeTap(i) {
+    if (dragged) return; // that click ended a drag
     const at = draft.findIndex((x) => catCells(x).includes(i));
     if (at >= 0 && at !== sel) {
       sel = at;
@@ -742,6 +747,72 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
     if (navigator.vibrate) navigator.vibrate(8);
     render();
   }
+
+  // ---------- dragging (as well as tap, then tap) ----------
+  let drag = null;     // { n, dr, dc, x, y, moved, to }
+  let dragged = false; // a drag just ended: ignore the click that follows
+
+  /** The square under a point of the screen, or -1. */
+  function cellAt(x, y) {
+    const box = $("ct-garden").querySelector(".ct-tiles")?.getBoundingClientRect();
+    if (!box) return -1;
+    const c = Math.floor(((x - box.left) / box.width) * N), r = Math.floor(((y - box.top) / box.height) * N);
+    return r < 0 || c < 0 || r >= N || c >= N ? -1 : r * N + c;
+  }
+
+  $("ct-garden").addEventListener("pointerdown", (e) => {
+    if (!$("ct-garden").classList.contains("placing") || busy) return;
+    const i = cellAt(e.clientX, e.clientY);
+    const n = draft.findIndex((x) => catCells(x).includes(i));
+    if (n < 0) return;
+    drag = { n, dr: Math.floor(i / N) - draft[n].r, dc: (i % N) - draft[n].c, x: e.clientX, y: e.clientY, moved: false, to: null };
+  });
+
+  $("ct-garden").addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      // only now, so a plain tap still reaches the square's button
+      try { $("ct-garden").setPointerCapture(e.pointerId); } catch {}
+      sel = drag.n;
+      render(); // show it picked up
+    }
+    const i = cellAt(e.clientX, e.clientY);
+    if (i < 0) return;
+    const to = clamp({ ...draft[drag.n], r: Math.floor(i / N) - drag.dr, c: (i % N) - drag.dc });
+    to.r = Math.max(0, to.r);
+    to.c = Math.max(0, to.c);
+    drag.to = to;
+    const el = $("ct-garden").querySelector(`.ct-cat[data-n="${drag.n}"]`);
+    if (el) {
+      const { h, w } = catBox(to);
+      el.style.gridArea = `${to.r + 1} / ${to.c + 1} / span ${h} / span ${w}`;
+      el.classList.add("dragging");
+      el.classList.toggle("blocked", !fits(to, drag.n));
+    }
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    const { n, moved, to } = drag;
+    drag = null;
+    if (!moved) return; // a plain tap: the click handles it
+    dragged = true;
+    setTimeout(() => (dragged = false), 0);
+    if (to && fits(to, n)) {
+      draft[n] = to;
+      if (navigator.vibrate) navigator.vibrate(8);
+    } else if (to) {
+      toast(tr("No room there"));
+    }
+    render();
+  }
+  $("ct-garden").addEventListener("pointerup", endDrag);
+  $("ct-garden").addEventListener("pointercancel", () => {
+    drag = null;
+    render();
+  });
 
   function shuffle() {
     draft = randomLayout();
@@ -825,9 +896,8 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
   const again = () => newGame(current()?.b_id ?? meId());
 
   // ---------- buttons ----------
-  $("ct-skin").addEventListener("click", (e) => {
-    const v = e.target.closest("[data-skin]")?.dataset.skin;
-    if (!v || v === skin) return;
+  $("ct-skin").addEventListener("click", () => {
+    const v = skin === "dogs" ? "cats" : "dogs";
     skin = v;
     try { localStorage.setItem("duo-cats-skin", v); } catch {}
     lastSeen.clear();
@@ -837,7 +907,7 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
   $("ct-shuffle").addEventListener("click", shuffle);
   $("ct-again").addEventListener("click", again);
   $("ct-restart").addEventListener("click", () => {
-    if (confirm(tr("Give up this {game} game and start a new one? It won't count.", { game: tr(skin === "dogs" ? "Wiener dogs" : "Cats") }))) again();
+    if (confirm(tr("Give up this {game} game and start a new one? It won't count.", { game: "Pets" }))) again();
   });
 
   return { start, stop, load, render, myTurns };

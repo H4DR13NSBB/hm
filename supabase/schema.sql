@@ -514,7 +514,7 @@ create policy "members play sketches" on public.sketches for update to authentic
   using (public.is_member()) with check (public.is_member());
 
 -- ---------------------------------------------------------------------
--- Cats: Battleship, but you pet the other one's cats. Each of you hides five
+-- Pets (Cats): Battleship, but you pet the other one's cats. Each of you hides five
 -- cats in an 8x8 garden (kitten 1x2, cat 1x3, loaf 2x2, long 1x4, longer 1x5).
 -- cat_games is what both of you see: whose turn, where each one has petted
 -- ('-' not tried, 'm' just grass, 'h' petted), and the cats petted all over.

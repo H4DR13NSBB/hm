@@ -324,7 +324,7 @@
             <button type="button" data-game="tictactoe">Tic-tac-toe</button>
             <button type="button" data-game="connect4">Connect Four</button>
             <button type="button" data-game="sketch">Draw &amp; Guess</button>
-            <button type="button" data-game="cats">Cats</button>
+            <button type="button" data-game="cats">Pets</button>
           </div>
 
           <div id="g-play">
@@ -363,13 +363,12 @@
           <div id="ct-main" hidden>
             <div id="ct-missing" class="placeholder" hidden>
               <div class="placeholder-icon">🐈</div>
-              <p class="muted">Almost there: run the <b>Cats</b> part of <code>supabase/schema.sql</code> in the Supabase SQL Editor, then reopen Duo.</p>
+              <p class="muted">Almost there: run the <b>Pets</b> part of <code>supabase/schema.sql</code> in the Supabase SQL Editor, then reopen Duo.</p>
             </div>
             <div id="ct-body">
-              <div id="ct-skin" class="seg-toggle center-toggle ct-skin" role="tablist" aria-label="Cats or wiener dogs">
-                <button type="button" data-skin="cats">🐈 Cats</button>
-                <button type="button" data-skin="dogs">🐕 Wiener dogs</button>
-              </div>
+              <button type="button" id="ct-skin" class="ct-switch" role="switch" aria-checked="false" aria-label="Cats or wiener dogs">
+                <span aria-hidden="true">🐱</span><span aria-hidden="true">🐶</span><i aria-hidden="true"></i>
+              </button>
               <div id="ct-score" class="g-score"></div>
               <p id="ct-status" class="g-status" role="status"></p>
               <div id="ct-left" class="ct-left" hidden></div>

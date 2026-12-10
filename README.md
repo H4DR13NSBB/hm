@@ -154,14 +154,14 @@ duo/
   **Draw & Guess:** pick one of three words (or your own) and draw it; the other person watches it being
   drawn again stroke by stroke and guesses. After three wrong guesses the first letter is shown. Drawings are
   kept as pen strokes, so once a round is over either of you can **put it on today's board**, with a caption.
-  **Cats** (`cats.js`): Battleship with cats. Each of you hides a kitten (2 squares), a cat (3), a chonky cat curled in a C (2×2), a long
-  cat (4) and a very long cat (5) in an 8×8 garden (tap a cat to pick it up, tap a square to put it down, tap it again
+  **Pets** (`cats.js`): Battleship with cats. Each of you hides a kitten (2 squares), a cat (3), a chonky cat curled in a C (2×2), a long
+  cat (4) and a very long cat (5) in an 8×8 garden (drag a cat, or tap it then tap a square; tap it again
   to turn it, or 🎲 Shuffle), then you take turns tapping the other garden. A cat found earns a heart and another go;
   a cat petted all over shows up, purring. Pet all five first to win. Where your cats hide is in `cat_hides`, which only
   you can read until the game ends; hiding and petting go through `cat_hide()` / `cat_pet()`, which check the rules.
   Once both have hidden their cats, 3 toys are dropped at random on empty squares of each garden (`cat_toys`, which
   nobody can read until the game ends). A toy found gives another turn, plus: the yarn ball pets a random square of a
-  cat, the feather pets the 4 squares around it, the mouse is just the turn. **🐕 Wiener dogs** at the top swaps the
+  cat, the feather pets the 4 squares around it, the mouse is just the turn. The **🐱 / 🐶** switch at the top swaps the
   drawings (saved per phone): dapple dachshunds with a tummy in your colour, and a tennis ball, a bone and a stuffed animal.
   **Word of the day** (`words.js`): a word and its English translation at the top of the tab, with 🔊 to hear it.
   Each of you picks the language in ⚙️ Settings: French (`words-data.js`), Dutch (`words-nl.js`), German

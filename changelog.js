@@ -10,6 +10,18 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 33,
+    date: "2026-12-09",
+    en: [
+      "The cats game is now called Pets 🐾. Flip between cats and wiener dogs with the 🐱 / 🐶 switch at the top",
+      "Hiding your pets: drag one to move it, or tap it then tap a square like before",
+    ],
+    fr: [
+      "Le jeu des chats s'appelle maintenant Pets 🐾. Passe des chats aux teckels avec l'interrupteur 🐱 / 🐶 en haut",
+      "Pour cacher tes animaux : fais-en glisser un pour le déplacer, ou touche-le puis touche une case comme avant",
+    ],
+  },
+  {
     v: 32,
     date: "2026-12-09",
     en: [

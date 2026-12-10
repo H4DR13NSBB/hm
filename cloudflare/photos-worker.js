@@ -292,7 +292,7 @@ const WORDS = {
   en: {
     board: "New on the board", boardOne: "{from} added {what}.", boardMany: "{from} added {n} things today.",
     what: { text: "a note", photo: "a picture", gif: "a GIF", sticker: "a sticker", audio: "a voice note", video: "a video" },
-    games: { tictactoe: "Tic-tac-toe", connect4: "Connect Four", sketch: "Draw & Guess", cats: "Cats" },
+    games: { tictactoe: "Tic-tac-toe", connect4: "Connect Four", sketch: "Draw & Guess", cats: "Pets" },
     yourTurn: "Your turn", played: "{from} played in {game}.", started: "{from} started a game. Your move!",
     draw: "It's a draw!", won: "{from} won this one.",
     sketchNew: "{from} drew something for you. Can you guess it?",
@@ -308,7 +308,7 @@ const WORDS = {
   fr: {
     board: "Du nouveau sur le tableau", boardOne: "{from} a ajouté {what}.", boardMany: "{from} a ajouté {n} choses aujourd'hui.",
     what: { text: "une note", photo: "une image", gif: "un GIF", sticker: "un sticker", audio: "un message vocal", video: "une vidéo" },
-    games: { tictactoe: "Morpion", connect4: "Puissance 4", sketch: "Dessine et devine", cats: "Chats" },
+    games: { tictactoe: "Morpion", connect4: "Puissance 4", sketch: "Dessine et devine", cats: "Pets" },
     yourTurn: "À toi de jouer", played: "{from} a joué au {game}.", started: "{from} a lancé une partie. À toi de jouer !",
     draw: "Match nul !", won: "{from} a gagné cette partie.",
     sketchNew: "{from} t'a dessiné quelque chose. Tu devines ?",

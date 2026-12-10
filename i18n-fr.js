@@ -444,9 +444,8 @@ export const FR = {
   "Couldn't start a game: ": "Impossible de lancer une partie : ",
   "Give up this {game} game and start a new one? It won't count.": "Abandonner cette partie de {game} et en commencer une nouvelle ? Elle ne comptera pas.",
   // Cats
-  "Cats": "Chats",
-  "Almost there: run the <b>Cats</b> part of <code>supabase/schema.sql</code> in the Supabase SQL Editor, then reopen Duo.":
-    "Presque prêt : lance la partie <b>Cats</b> de <code>supabase/schema.sql</code> dans le SQL Editor de Supabase, puis rouvre Duo.",
+  "Almost there: run the <b>Pets</b> part of <code>supabase/schema.sql</code> in the Supabase SQL Editor, then reopen Duo.":
+    "Presque prêt : lance la partie <b>Pets</b> de <code>supabase/schema.sql</code> dans le SQL Editor de Supabase, puis rouvre Duo.",
   "Hide them here": "Les cacher ici",
   "🎲 Shuffle": "🎲 Mélanger",
   "Your cats": "Tes chats",
@@ -456,8 +455,6 @@ export const FR = {
   "Long cat": "Long chat",
   "Very long cat": "Très long chat",
   "Wiener dogs": "Teckels",
-  "🐈 Cats": "🐈 Chats",
-  "🐕 Wiener dogs": "🐕 Teckels",
   "Cats or wiener dogs": "Chats ou teckels",
   "cats": "chats",
   "wiener dogs": "teckels",
@@ -471,12 +468,12 @@ export const FR = {
   "Toy mouse": "Souris en peluche",
   "Your {animals}": "Tes {animals}",
   "Hide your {animals}": "Cache tes {animals}",
-  "Tap one to pick it up, then tap a square to put it there. Tap it again to turn it.":
-    "Touche-en un pour le prendre, puis touche une case pour le poser. Touche-le encore pour le tourner.",
+  "Drag one to move it, or tap it then tap a square. Tap it again to turn it.":
+    "Fais-en glisser un pour le déplacer, ou touche-le puis touche une case. Touche-le encore pour le tourner.",
   "Once you've both hidden yours, 3 toys get dropped at random in each garden. Find one and you get another turn, plus: 🧶 the yarn ball rolls to one of them and pets it, 🪶 the feather pets the squares around it too, 🐭 the mouse is just the extra turn.":
     "Une fois que vous avez tous les deux caché les vôtres, 3 jouets tombent au hasard dans chaque jardin. Trouves-en un et tu rejoues, et en plus : 🧶 la pelote roule jusqu'à l'un d'eux et le caresse, 🪶 la plume caresse aussi les cases autour, 🐭 la souris, c'est juste le tour en plus.",
-  "{name} has hidden theirs already.": "{name} a déjà caché les siens.",
-  "Waiting for {name} to hide their {animals}": "On attend que {name} cache ses {animals}",
+  "{name} has hidden {theirs} already.": "{name} a déjà caché les siens.",
+  "Waiting for {name} to hide {their} {animals}": "On attend que {name} cache ses {animals}",
   "You petted all of {name}'s {animals}! 🎉": "Tu as caressé tous les {animals} de {name} ! 🎉",
   "{name} petted all your {animals}": "{name} a caressé tous tes {animals}",
   "Your turn: find {name}'s {animals}": "À toi : trouve les {animals} de {name}",
