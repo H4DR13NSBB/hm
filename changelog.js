@@ -10,6 +10,16 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 35,
+    date: "2026-12-12",
+    en: [
+      "The together bar now shows 🌙 after sunset and ☀️ after sunrise where each of you is, instead of only at night-time hours",
+    ],
+    fr: [
+      "La barre « ensemble » affiche maintenant 🌙 après le coucher du soleil et ☀️ après le lever chez chacun de vous, au lieu de seulement la nuit",
+    ],
+  },
+  {
     v: 34,
     date: "2026-12-12",
     en: [

@@ -26,10 +26,41 @@ function clock(tz) {
     return new Intl.DateTimeFormat(locale, { timeZone: tz || undefined, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
   } catch { return "--:--"; }
 }
-function hourIn(tz) {
+/** UTC offset in minutes of a timezone at a given moment. */
+function offsetAt(tz, date) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: tz || undefined, hourCycle: "h23",
+    year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric",
+  }).formatToParts(date).map((x) => [x.type, Number(x.value)]));
+  return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(date / 60e3) * 60e3) / 60e3;
+}
+
+/**
+ * Is the sun down where this timezone is? We only know the timezone, not the
+ * place, so this assumes a mid latitude (46°, flipped for the southern
+ * hemisphere) and solar noon around 12:30 standard time. Good to within
+ * half an hour or so, which is plenty for a sun/moon icon.
+ */
+function isDark(tz) {
   try {
-    return Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz || undefined, hour: "numeric", hourCycle: "h23" }).format(new Date()));
-  } catch { return 12; }
+    const now = new Date();
+    const y = now.getUTCFullYear();
+    const off = offsetAt(tz, now);
+    const std = Math.min(offsetAt(tz, new Date(Date.UTC(y, 0, 1))), offsetAt(tz, new Date(Date.UTC(y, 6, 1))));
+    const local = new Date(now.getTime() + off * 60e3);          // local wall time, read with getUTC*
+    const hour = local.getUTCHours() + local.getUTCMinutes() / 60;
+    const doy = (Date.UTC(y, local.getUTCMonth(), local.getUTCDate()) - Date.UTC(y, 0, 0)) / DAY;
+    const south = /^(Australia|Antarctica)\/|^Pacific\/(Auckland|Fiji|Chatham)|^America\/(Argentina|Buenos_Aires|Santiago|Sao_Paulo|Montevideo|Asuncion|Lima|La_Paz)|^Africa\/(Johannesburg|Maputo|Harare|Windhoek|Lusaka)|^Indian\/(Reunion|Mauritius)/.test(tz || "");
+    const lat = (south ? -46 : 46) * Math.PI / 180;
+    const decl = -23.44 * Math.PI / 180 * Math.cos(2 * Math.PI / 365 * (doy + 10));
+    const rad = Math.PI / 180;
+    const cosW = (Math.sin(-0.833 * rad) - Math.sin(lat) * Math.sin(decl)) / (Math.cos(lat) * Math.cos(decl));
+    const half = Math.acos(Math.max(-1, Math.min(1, cosW))) / rad / 15;   // hours from noon to sunset
+    const noon = 12.5 + (off - std) / 60;                                   // later in summer time
+    return hour < noon - half || hour > noon + half;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -56,10 +87,9 @@ export function createTogether({ sb, getMe, getMembers, colorOf, toast }) {
     members.slice(0, 2).forEach((m, i) => {
       const el = $(i === 0 ? "tg-left" : "tg-right");
       const tz = zones.get(m.user_id);
-      const h = hourIn(tz);
       el.style.setProperty("--c", colorOf.get(m.user_id));
       el.querySelector(".tg-time").textContent = clock(tz);
-      el.querySelector(".tg-sky").textContent = h >= 22 || h < 7 ? "🌙" : "☀️";
+      el.querySelector(".tg-sky").textContent = isDark(tz) ? "🌙" : "☀️";
       el.title = tz ? `${m.display_name} · ${tz.replace(/_/g, " ")}` : m.display_name;
     });
     $("tg-track").style.setProperty("--l", colorOf.get(members[0].user_id));
