@@ -502,10 +502,10 @@ export function createMockClient() {
         const over = new Set(rows("cat_games").filter((g) => g.winner).map((g) => g.id));
         data = data.filter((h) => h.owner_id === me() || over.has(h.game_id));
       }
-      // the toys: nobody, until the game is over
+      // the toys: the ones in your own garden, and both once the game is over
       if (q.table === "cat_toys") {
         const over = new Set(rows("cat_games").filter((g) => g.winner).map((g) => g.id));
-        data = data.filter((t) => over.has(t.game_id));
+        data = data.filter((t) => t.owner_id === me() || over.has(t.game_id));
       }
       if (q.table === "gift_contents") {
         const gifts = rows("gifts");

@@ -292,8 +292,8 @@ const WORDS = {
   en: {
     board: "New on the board", boardOne: "{from} added {what}.", boardMany: "{from} added {n} things today.",
     what: { text: "a note", photo: "a picture", gif: "a GIF", sticker: "a sticker", audio: "a voice note", video: "a video" },
-    games: { tictactoe: "Tic-tac-toe", connect4: "Connect Four", sketch: "Draw & Guess", cats: "Pets" },
-    yourTurn: "Your turn", played: "{from} played in {game}.", started: "{from} started a game. Your move!",
+    games: { tictactoe: "Tic-tac-toe", connect4: "Connect Four", sketch: "Guess", cats: "Pets" },
+    yourTurn: "Your turn", played: "{from} played in {game}.", playedAny: "{from} made a move.", started: "{from} started a game. Your move!",
     draw: "It's a draw!", won: "{from} won this one.",
     sketchNew: "{from} drew something for you. Can you guess it?",
     guessed: "{from} guessed your drawing: “{word}” ✓", gave_up: "{from} gave up on “{word}”.",
@@ -308,8 +308,8 @@ const WORDS = {
   fr: {
     board: "Du nouveau sur le tableau", boardOne: "{from} a ajouté {what}.", boardMany: "{from} a ajouté {n} choses aujourd'hui.",
     what: { text: "une note", photo: "une image", gif: "un GIF", sticker: "un sticker", audio: "un message vocal", video: "une vidéo" },
-    games: { tictactoe: "Morpion", connect4: "Puissance 4", sketch: "Dessine et devine", cats: "Pets" },
-    yourTurn: "À toi de jouer", played: "{from} a joué au {game}.", started: "{from} a lancé une partie. À toi de jouer !",
+    games: { tictactoe: "Morpion", connect4: "Puissance 4", sketch: "Devine", cats: "Pets" },
+    yourTurn: "À toi de jouer", played: "{from} a joué au {game}.", playedAny: "{from} a joué son coup.", started: "{from} a lancé une partie. À toi de jouer !",
     draw: "Match nul !", won: "{from} a gagné cette partie.",
     sketchNew: "{from} t'a dessiné quelque chose. Tu devines ?",
     guessed: "{from} a deviné ton dessin : « {word} » ✓", gave_up: "{from} a abandonné « {word} ».",
@@ -338,8 +338,8 @@ function message({ topic, tag, data: d }, lang) {
     body = fill(d.sketch === "new" ? w.sketchNew : w[d.sketch], d);
   } else if (topic === "games") {
     const game = w.games[d.game];
-    title = d.winner || d.new ? game : w.yourTurn;
-    body = fill(d.winner === "draw" ? w.draw : d.winner ? w.won : d.new ? w.started : w.played, { from: d.from, game });
+    title = (d.winner || d.new) && game ? game : w.yourTurn;
+    body = fill(d.winner === "draw" ? w.draw : d.winner ? w.won : d.new ? w.started : game ? w.played : w.playedAny, { from: d.from, game });
   } else if (topic === "mail") {
     title = w.mail;
     body = fill(d.n === 1 ? w.mailOne : w.mailMany, d);

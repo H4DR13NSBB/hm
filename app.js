@@ -1744,7 +1744,7 @@ function updateOfflineBanner() {
   const waiting = n ? " " + tr(n > 1 ? "{n} changes waiting." : "1 change waiting.", { n }) : "";
   b.textContent = navigator.onLine
     ? tr(n > 1 ? "Syncing {n} changes…" : "Syncing 1 change…", { n })
-    : tr("Offline: Lists, Trips, Ideas, Tic Tac, Drinks, Sticker, Draw & Guess, Mail, Pixel and Card maker still work. Changes sync when you're back online.") + waiting;
+    : tr("Offline: Lists, Trips, Ideas, Tic Tac, Drinks, Sticker, Guess, Mail, Pixel and Card maker still work. Changes sync when you're back online.") + waiting;
 }
 offline.on("status", updateOfflineBanner);
 updateOfflineBanner();

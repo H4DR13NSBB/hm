@@ -10,6 +10,20 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 34,
+    date: "2026-12-12",
+    en: [
+      "Pets: once you've both hidden your pets, you can see where the 3 toys landed in your own garden",
+      "Draw & Guess is now just called Guess, so the list of games fits on one line",
+      "Pets notifications now say the game's name instead of {game}",
+    ],
+    fr: [
+      "Pets : une fois que vous avez caché vos animaux tous les deux, tu vois où sont tombés les 3 jouets dans ton jardin",
+      "Dessine et devine s'appelle maintenant simplement Devine, pour que la liste des jeux tienne sur une ligne",
+      "Les notifications de Pets donnent maintenant le nom du jeu au lieu de {game}",
+    ],
+  },
+  {
     v: 33,
     date: "2026-12-09",
     en: [

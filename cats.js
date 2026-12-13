@@ -423,7 +423,7 @@ const GRASS = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19c0-4-1-
 export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) {
   const games = new Map(); // id -> cat_games row
   const hides = new Map(); // "gameId:userId" -> cats (mine, and both once a game is over)
-  const toys = new Map();  // "gameId:userId" -> the toys in that garden (once a game is over)
+  const toys = new Map();  // "gameId:userId" -> the toys in that garden (your own once dropped, theirs once a game is over)
   let channel = null;
   let missing = false;
   let busy = false;
@@ -443,6 +443,7 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
           const was = games.get(p.new.id);
           games.set(p.new.id, p.new);
           if (p.new.winner && !was?.winner) loadHides(); // both gardens can be seen now
+          else if (p.new.a_ready && p.new.b_ready && !(was?.a_ready && was?.b_ready)) loadHides(); // the toys were just dropped
         }
         changed();
       })
@@ -703,8 +704,8 @@ export function createCats({ sb, getMe, getMembers, colorOf, toast, onChange }) 
     garden($("ct-mine"), {
       cats: [
         ...mine.map((cat) => ({ cat, happy: petted.some((f) => same(f, cat)) })),
-        // my toys they never found, once it's over
-        ...(phase === "over" ? toys.get(`${g.id}:${me}`) ?? [] : []).filter((t) => theirPets[catCells(t)[0]] === "-").map((cat) => ({ cat, ghost: true })),
+        // my toys they haven't found yet (faded once it's over)
+        ...(toys.get(`${g.id}:${me}`) ?? []).filter((t) => theirPets[catCells(t)[0]] === "-").map((cat) => ({ cat, ghost: phase === "over" })),
       ],
       catColor: myColor,
       pets: theirPets,

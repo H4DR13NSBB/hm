@@ -159,8 +159,8 @@ duo/
   to turn it, or 🎲 Shuffle), then you take turns tapping the other garden. A cat found earns a heart and another go;
   a cat petted all over shows up, purring. Pet all five first to win. Where your cats hide is in `cat_hides`, which only
   you can read until the game ends; hiding and petting go through `cat_hide()` / `cat_pet()`, which check the rules.
-  Once both have hidden their cats, 3 toys are dropped at random on empty squares of each garden (`cat_toys`, which
-  nobody can read until the game ends). A toy found gives another turn, plus: the yarn ball pets a random square of a
+  Once both have hidden their cats, 3 toys are dropped at random on empty squares of each garden (`cat_toys`: you see
+  the toys in your own garden, the other garden's only once the game ends). A toy found gives another turn, plus: the yarn ball pets a random square of a
   cat, the feather pets the 4 squares around it, the mouse is just the turn. The **🐱 / 🐶** switch at the top swaps the
   drawings (saved per phone): dapple dachshunds with a tummy in your colour, and a tennis ball, a bone and a stuffed animal.
   **Word of the day** (`words.js`): a word and its English translation at the top of the tab, with 🔊 to hear it.

@@ -522,8 +522,8 @@ create policy "members play sketches" on public.sketches for update to authentic
 -- game is over. Hiding and petting go through cat_hide() and cat_pet().
 -- Pet a cat and you go again; pet all five and you win.
 -- Once both have hidden their cats, three toys are dropped at random on
--- empty squares of each garden (cat_toys, which nobody can read until the
--- game is over). Finding one gives you another go, and: the yarn ball rolls
+-- empty squares of each garden (cat_toys: you can read the toys in your own
+-- garden, and the other garden's only once the game is over). Finding one gives you another go, and: the yarn ball rolls
 -- to a cat (one of its squares gets petted), the feather pets the four
 -- squares around it, the mouse is just the other go. In the pets string a
 -- found toy is its letter: 'y' yarn, 'f' feather, 'r' mouse.
@@ -588,8 +588,10 @@ create policy "see your own cats, or all once it's over" on public.cat_hides for
     select 1 from public.cat_games g where g.id = game_id and g.winner is not null));
 
 drop policy if exists "see the toys once it's over" on public.cat_toys;
-create policy "see the toys once it's over" on public.cat_toys for select to authenticated
-  using (exists (select 1 from public.cat_games g where g.id = game_id and g.winner is not null));
+drop policy if exists "see your own toys, or all once it's over" on public.cat_toys;
+create policy "see your own toys, or all once it's over" on public.cat_toys for select to authenticated
+  using (owner_id = auth.uid() or exists (
+    select 1 from public.cat_games g where g.id = game_id and g.winner is not null));
 -- no update/insert policies: games move on through cat_hide() and cat_pet()
 
 -- The squares a cat lies on (row * 8 + column)
