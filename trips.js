@@ -574,7 +574,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       else if (!bl.open) time += `–${clock(toMin(e.time) + e.duration_min)}`;
       const title = el("div", "tt-title");
       title.append(el("span", "tt-icon", KINDS[e.kind]?.icon ?? "📝"), document.createTextNode(e.title));
-      c.append(title, el("div", "tt-time", [time, e.place].filter(Boolean).join(" · ")));
+      c.append(title, el("div", "tt-time", [time, route(e)].filter(Boolean).join(" · ")));
       c.addEventListener("click", () => openEntry(e));
       c.addEventListener("keydown", (ev) => { if (ev.key === "Enter") openEntry(e); });
       lanes.append(c);
@@ -669,6 +669,12 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     return out;
   }
 
+  /** The place, or for a train "From → To". */
+  function route(e) {
+    if (e.kind !== "train" || !e.place_to) return e.place;
+    return `${e.place || "?"} → ${e.place_to}`;
+  }
+
   function entryCard(e, showDay = false, onOpen = null) {
     const c = el("div", "entry-card");
     c.tabIndex = 0;
@@ -684,7 +690,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     if (time) title.append(el("span", "entry-time", time));
     title.append(document.createTextNode(e.title));
     main.append(title);
-    const sub = [showDay && e.day ? fmtDay(e.day) : null, e.duration_min ? "⏱ " + fmtDur(e.duration_min) : null, e.place, e.confirmation ? tr("Ref {x}", { x: e.confirmation }) : null].filter(Boolean);
+    const sub = [showDay && e.day ? fmtDay(e.day) : null, e.duration_min ? "⏱ " + fmtDur(e.duration_min) : null, route(e), e.confirmation ? tr("Ref {x}", { x: e.confirmation }) : null].filter(Boolean);
     if (sub.length) main.append(el("div", "entry-sub", sub.join(" · ")));
     if (e.notes) main.append(el("div", "entry-notes", e.notes));
     if (e.lat == null) main.append(el("div", "entry-nopin", tr("Not on the map")));
@@ -1005,8 +1011,13 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
   for (const group of [ef.eticket, ef.eseat]) for (const box of group) box.addEventListener("change", () => {
     if (box.checked) for (const o of group) if (o !== box) o.checked = false;
   });
-  // The seat row is only for trains
-  const updateSeatField = () => { $("entry-seat").hidden = ef.ekind.value !== "train"; };
+  // The seat row and the "To" station are only for trains
+  const updateSeatField = () => {
+    const train = ef.ekind.value === "train";
+    $("entry-seat").hidden = !train;
+    $("entry-to-field").hidden = !train;
+    $("entry-place-label").textContent = train ? tr("From station") : tr("Place / address");
+  };
   ef.ekind.addEventListener("input", updateSeatField);
 
   function openEntry(e) {
@@ -1029,6 +1040,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     updateTravelFields();
     updateSeatField();
     f.eplace.value = e.place ?? "";
+    f.eplaceto.value = e.place_to ?? "";
     f.eurl.value = e.url ?? "";
     f.econf.value = e.confirmation ?? "";
     f.enotes.value = e.notes ?? "";
@@ -1081,6 +1093,8 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       notes: f.enotes.value.trim() || null,
       ticket: [...f.eticket].find((b) => b.checked)?.value ?? null,
       seat: f.ekind.value === "train" ? [...f.eseat].find((b) => b.checked)?.value ?? null : null,
+      // only sent for trains (only trains show it), so other kinds save even where the column is missing
+      ...(f.ekind.value === "train" ? { place_to: f.eplaceto.value.trim() || null } : {}),
       lat: draftPin.lat,
       lng: draftPin.lng,
     };

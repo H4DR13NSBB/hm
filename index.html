@@ -901,12 +901,13 @@
         <input name="etitle" type="text" maxlength="200" required />
       </label>
       <label class="field">Day <select name="eday"></select></label>
-      <label class="field">Place / address
+      <label class="field"><span id="entry-place-label">Place / address</span>
         <div class="field-inline">
           <input name="eplace" type="text" maxlength="300" placeholder="Name or address" />
           <button type="button" id="entry-find" class="small">Find</button>
         </div>
       </label>
+      <label id="entry-to-field" class="field" hidden>To station <input name="eplaceto" type="text" maxlength="300" /></label>
       <div class="pin-status">
         <span id="entry-pin" class="muted"></span>
         <button type="button" id="entry-unpin" class="ghost small">Remove pin</button>

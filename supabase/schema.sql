@@ -258,6 +258,8 @@ alter table public.trip_entries add column if not exists duration_min smallint c
 alter table public.trip_entries add column if not exists ticket text check (ticket in ('need', 'got', 'none'));
 -- Trains only: seat reservation, same values
 alter table public.trip_entries add column if not exists seat text check (seat in ('need', 'got', 'none'));
+-- Trains only: the arrival station (`place` is the departure station)
+alter table public.trip_entries add column if not exists place_to text check (char_length(place_to) <= 300);
 
 -- Card colour: the hue of its gradient (null = picked from the id)
 alter table public.trips add column if not exists hue smallint check (hue between 0 and 359);

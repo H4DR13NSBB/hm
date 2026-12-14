@@ -551,6 +551,7 @@ export function createRoutes({ toast, save, transitFetch }) {
       title: `${lineName(leg)} ${from} → ${to}`.slice(0, 200),
       ...timing(depOf(leg), leg.from.tz, arrOf(leg), leg.to.tz),
       place: from.slice(0, 300),
+      ...(kindOf(leg.mode) === "train" ? { place_to: to.slice(0, 300) } : {}),
       lat: leg.from.lat ?? null, lng: leg.from.lon ?? null,
       notes: notes || null,
     };
@@ -571,6 +572,7 @@ export function createRoutes({ toast, save, transitFetch }) {
       title: `${from} → ${to}`.slice(0, 200),
       ...timing(depOf(first), first.from.tz, arrOf(last), last.to.tz),
       place: from.slice(0, 300),
+      ...(kindOfJourney(rides) === "train" ? { place_to: to.slice(0, 300) } : {}),
       lat: first.from.lat ?? null, lng: first.from.lon ?? null,
       notes: lines.join("\n").slice(0, 4000) || null,
     };

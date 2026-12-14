@@ -10,6 +10,16 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 36,
+    date: "2026-12-14",
+    en: [
+      "Trips: trains now have a From and a To station, shown as From → To on the card",
+    ],
+    fr: [
+      "Voyages : les trains ont maintenant une gare de départ et une gare d'arrivée, affichées Départ → Arrivée sur la carte",
+    ],
+  },
+  {
     v: 35,
     date: "2026-12-12",
     en: [

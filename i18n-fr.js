@@ -193,6 +193,8 @@ export const FR = {
   "Day": "Jour",
   "Place / address": "Lieu / adresse",
   "Name or address": "Nom ou adresse",
+  "From station": "Gare de départ",
+  "To station": "Gare d'arrivée",
   "Find": "Trouver",
   "Remove pin": "Retirer l'épingle",
   "Link": "Lien",
