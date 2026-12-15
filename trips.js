@@ -573,8 +573,8 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       if (travel && e.end_time) time += ` → ${e.end_time.slice(0, 5)}`;
       else if (!bl.open) time += `–${clock(toMin(e.time) + e.duration_min)}`;
       const title = el("div", "tt-title");
-      title.append(el("span", "tt-icon", KINDS[e.kind]?.icon ?? "📝"), document.createTextNode(e.title));
-      c.append(title, el("div", "tt-time", [time, route(e)].filter(Boolean).join(" · ")));
+      title.append(el("span", "tt-icon", KINDS[e.kind]?.icon ?? "📝"), document.createTextNode(headline(e)));
+      c.append(title, el("div", "tt-time", [time, subline(e)].filter(Boolean).join(" · ")));
       c.addEventListener("click", () => openEntry(e));
       c.addEventListener("keydown", (ev) => { if (ev.key === "Enter") openEntry(e); });
       lanes.append(c);
@@ -669,11 +669,10 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     return out;
   }
 
-  /** The place, or for a train "From → To". */
-  function route(e) {
-    if (e.kind !== "train" || !e.place_to) return e.place;
-    return `${e.place || "?"} → ${e.place_to}`;
-  }
+  // A train with both stations reads "From → To" as its headline, with its title under it
+  const isRoute = (e) => e.kind === "train" && !!e.place_to;
+  const headline = (e) => (isRoute(e) ? `${e.place || "?"} → ${e.place_to}` : e.title);
+  const subline = (e) => (isRoute(e) ? e.title : e.place);
 
   function entryCard(e, showDay = false, onOpen = null) {
     const c = el("div", "entry-card");
@@ -688,9 +687,9 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     if (travel && e.end_time) time = `${time || "?"} → ${e.end_time.slice(0, 5)}`;
     else if (time && e.duration_min) time += `–${clock(toMin(time) + e.duration_min)}`;
     if (time) title.append(el("span", "entry-time", time));
-    title.append(document.createTextNode(e.title));
+    title.append(document.createTextNode(headline(e)));
     main.append(title);
-    const sub = [showDay && e.day ? fmtDay(e.day) : null, e.duration_min ? "⏱ " + fmtDur(e.duration_min) : null, route(e), e.confirmation ? tr("Ref {x}", { x: e.confirmation }) : null].filter(Boolean);
+    const sub = [showDay && e.day ? fmtDay(e.day) : null, e.duration_min ? "⏱ " + fmtDur(e.duration_min) : null, subline(e), e.confirmation ? tr("Ref {x}", { x: e.confirmation }) : null].filter(Boolean);
     if (sub.length) main.append(el("div", "entry-sub", sub.join(" · ")));
     if (e.notes) main.append(el("div", "entry-notes", e.notes));
     if (e.lat == null) main.append(el("div", "entry-nopin", tr("Not on the map")));

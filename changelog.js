@@ -13,10 +13,10 @@ export const UPDATES = [
     v: 36,
     date: "2026-12-14",
     en: [
-      "Trips: trains now have a From and a To station, shown as From → To on the card",
+      "Trips: trains now have a From and a To station, shown as From → To at the top of the card, with the title under it",
     ],
     fr: [
-      "Voyages : les trains ont maintenant une gare de départ et une gare d'arrivée, affichées Départ → Arrivée sur la carte",
+      "Voyages : les trains ont maintenant une gare de départ et une gare d'arrivée, affichées Départ → Arrivée en haut de la carte, avec le titre en dessous",
     ],
   },
   {
