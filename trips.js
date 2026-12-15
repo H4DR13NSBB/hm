@@ -22,8 +22,10 @@ export const KINDS = {
 // Ticket status of an entry, and for trains also the seat reservation: "need" (still to
 // book), "got" (booked) or "none" (not needed); null = not said yet.
 // The card's right edge shows the worst of them: red need, orange not said, green done.
+// Stays (hotels...) have no ticket: "na", no edge colour.
 const TICKETS = ["need", "got", "none"];
 function bookingState(e) {
+  if (e.kind === "stay") return "na";
   const vals = [e.ticket, ...(e.kind === "train" ? [e.seat] : [])];
   if (vals.includes("need")) return "need";
   if (vals.some((v) => !TICKETS.includes(v))) return "unset";
@@ -1029,9 +1031,10 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
   for (const group of [ef.eticket, ef.eseat]) for (const box of group) box.addEventListener("change", () => {
     if (box.checked) for (const o of group) if (o !== box) o.checked = false;
   });
-  // The seat row and the "To" station are only for trains
+  // The seat row and the "To" station are only for trains; stays have no ticket
   const updateSeatField = () => {
     const train = ef.ekind.value === "train";
+    $("entry-ticket").hidden = ef.ekind.value === "stay";
     $("entry-seat").hidden = !train;
     $("entry-to-field").hidden = !train;
     $("entry-place-label").textContent = train ? tr("From station") : tr("Place / address");
@@ -1164,7 +1167,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       url: normalizeUrl(f.eurl.value),
       confirmation: f.econf.value.trim() || null,
       notes: f.enotes.value.trim() || null,
-      ticket: [...f.eticket].find((b) => b.checked)?.value ?? null,
+      ticket: f.ekind.value === "stay" ? null : [...f.eticket].find((b) => b.checked)?.value ?? null,
       seat: f.ekind.value === "train" ? [...f.eseat].find((b) => b.checked)?.value ?? null : null,
       // only sent for trains (only trains show it), so other kinds save even where the column is missing
       ...(f.ekind.value === "train" ? { place_to: f.eplaceto.value.trim() || null } : {}),

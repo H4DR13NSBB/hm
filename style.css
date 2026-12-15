@@ -630,6 +630,7 @@ button.small { min-height: 36px; padding: 0 14px; font-size: .9rem; }
 .entry-card { border-right: 6px solid #f59e0b; }
 .entry-card[data-ticket="need"] { border-right-color: #ef4444; }
 .entry-card[data-ticket="done"] { border-right-color: #22c55e; }
+.entry-card[data-ticket="na"] { border-right-color: transparent; }
 .ticket-field[hidden] { display: none; }
 .ticket-field { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .ticket-field legend { padding: 0; margin-bottom: 6px; }

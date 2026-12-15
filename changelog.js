@@ -10,6 +10,16 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 38,
+    date: "2026-12-14",
+    en: [
+      "Trips: hotels and other stays no longer ask about a ticket, and their card has no ticket colour on the edge",
+    ],
+    fr: [
+      "Voyages : les hôtels et autres hébergements ne demandent plus de billet, et leur carte n'a plus de couleur de billet sur le bord",
+    ],
+  },
+  {
     v: 37,
     date: "2026-12-14",
     en: [
