@@ -260,6 +260,11 @@ alter table public.trip_entries add column if not exists ticket text check (tick
 alter table public.trip_entries add column if not exists seat text check (seat in ('need', 'got', 'none'));
 -- Trains only: the arrival station (`place` is the departure station)
 alter table public.trip_entries add column if not exists place_to text check (char_length(place_to) <= 300);
+-- Stays only: the check-out day (`day` is check-in), so day 2 → day 6 = the nights of 2, 3, 4 and 5
+alter table public.trip_entries add column if not exists end_day date;
+alter table public.trip_entries drop constraint if exists trip_entries_end_day_check;
+alter table public.trip_entries add constraint trip_entries_end_day_check
+  check (end_day is null or (day is not null and end_day > day and end_day - day <= 90));
 
 -- Card colour: the hue of its gradient (null = picked from the id)
 alter table public.trips add column if not exists hue smallint check (hue between 0 and 359);

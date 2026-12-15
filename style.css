@@ -625,6 +625,7 @@ button.small { min-height: 36px; padding: 0 14px; font-size: .9rem; }
   cursor: pointer;
 }
 .entry-card:active { transform: scale(.99); }
+.entry-card.entry-night { opacity: .7; }
 /* Right edge = ticket status: orange not said yet, red still to buy, green bought or not needed */
 .entry-card { border-right: 6px solid #f59e0b; }
 .entry-card[data-ticket="need"] { border-right-color: #ef4444; }

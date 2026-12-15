@@ -105,6 +105,9 @@ function nowMinutes() {
   const d = new Date();
   return daysBetween("1970-01-01", localToday()) * 1440 + d.getHours() * 60 + d.getMinutes();
 }
+/** A stay's nights (check-in to check-out), 0 if it's not a stay over several days. */
+const nightsOf = (e) => (e.kind === "stay" && e.day && e.end_day > e.day ? daysBetween(e.day, e.end_day) : 0);
+const fmtNights = (n) => (n === 1 ? tr("1 night") : tr("{n} nights", { n }));
 const byTime = (a, b) => (a.time ?? "99").localeCompare(b.time ?? "99") || a.created_at.localeCompare(b.created_at);
 function normalizeUrl(s) {
   s = (s ?? "").trim();
@@ -444,7 +447,10 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       head.append(el("h3", null, tr("Day {n}", { n: i + 1 })), el("span", "muted", fmtDay(d)), addButton(tr("Add to this day"), () => openEntry({ trip_id: t.id, day: d, kind: "activity" })));
       sec.append(head);
       const list = mine.filter((e) => e.day === d).sort(byTime);
-      if (!list.length) sec.append(el("p", "plan-empty muted", tr("Nothing planned yet")));
+      // Stays checked in on an earlier day, still on for tonight
+      const staying = mine.filter((e) => nightsOf(e) && e.day < d && d < e.end_day);
+      if (!list.length && !staying.length) sec.append(el("p", "plan-empty muted", tr("Nothing planned yet")));
+      staying.forEach((e) => sec.append(entryCard(e, false, null, daysBetween(e.day, d) + 1)));
       list.forEach((e) => sec.append(entryCard(e)));
       return sec;
     });
@@ -493,7 +499,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
 
     const mine = entriesOf(t.id);
     // Things with a day but no time
-    const loose = mine.filter((e) => e.day === day && !e.time).sort(byTime);
+    const loose = mine.filter((e) => (e.day === day && !e.time) || (nightsOf(e) && e.day < day && day < e.end_day)).sort(byTime);
     if (loose.length) {
       const box = el("div", "tt-anytime");
       box.append(el("span", "tt-anytime-label muted", tr("Any time")));
@@ -608,7 +614,9 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     for (const e of list) {
       const props = [];
       const s = spanOf(e);
-      if (!s) {
+      if (nightsOf(e)) {
+        props.push(`DTSTART;VALUE=DATE:${ymd(e.day)}`, `DTEND;VALUE=DATE:${ymd(e.end_day)}`, "TRANSP:TRANSPARENT");
+      } else if (!s) {
         props.push(`DTSTART;VALUE=DATE:${ymd(e.day)}`, `DTEND;VALUE=DATE:${ymd(addDays(e.day, 1))}`, "TRANSP:TRANSPARENT");
       } else {
         let end = s.end > s.start ? s.end : s.start + 60;
@@ -674,7 +682,8 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
   const headline = (e) => (isRoute(e) ? `${e.place || "?"} → ${e.place_to}` : e.title);
   const subline = (e) => (isRoute(e) ? e.title : e.place);
 
-  function entryCard(e, showDay = false, onOpen = null) {
+  /** `night`: on a later night of a stay, which one (2 = the second). */
+  function entryCard(e, showDay = false, onOpen = null, night = 0) {
     const c = el("div", "entry-card");
     c.tabIndex = 0;
     c.setAttribute("role", "button");
@@ -683,13 +692,17 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     const main = el("div", "entry-main");
     const title = el("div", "entry-title");
     const travel = TRAVEL.has(e.kind);
+    const n = nightsOf(e);
     let time = e.time?.slice(0, 5) ?? "";
-    if (travel && e.end_time) time = `${time || "?"} → ${e.end_time.slice(0, 5)}`;
-    else if (time && e.duration_min) time += `–${clock(toMin(time) + e.duration_min)}`;
+    if (night) time = tr("Night {i} of {n}", { i: night, n }); // a later night of a stay
+    else if (travel && e.end_time) time = `${time || "?"} → ${e.end_time.slice(0, 5)}`;
+    else if (time && e.duration_min && !n) time += `–${clock(toMin(time) + e.duration_min)}`;
+    if (night) c.classList.add("entry-night");
     if (time) title.append(el("span", "entry-time", time));
     title.append(document.createTextNode(headline(e)));
     main.append(title);
-    const sub = [showDay && e.day ? fmtDay(e.day) : null, e.duration_min ? "⏱ " + fmtDur(e.duration_min) : null, subline(e), e.confirmation ? tr("Ref {x}", { x: e.confirmation }) : null].filter(Boolean);
+    const stayDates = n ? `${fmtDay(e.day)} → ${fmtDay(e.end_day)} · ${fmtNights(n)}` : null;
+    const sub = [showDay && e.day && !n ? fmtDay(e.day) : null, stayDates, !n && e.duration_min ? "⏱ " + fmtDur(e.duration_min) : null, subline(e), e.confirmation ? tr("Ref {x}", { x: e.confirmation }) : null].filter(Boolean);
     if (sub.length) main.append(el("div", "entry-sub", sub.join(" · ")));
     if (e.notes) main.append(el("div", "entry-notes", e.notes));
     if (e.lat == null) main.append(el("div", "entry-nopin", tr("Not on the map")));
@@ -1004,6 +1017,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     const d = travel ? travelMinutes(ef.etime.value, ef.eend.value, Number(ef.etz.value)) : null;
     $("entry-takes").textContent = d ? tr("Takes {d}", { d: fmtDur(d) }) : "";
     $("entry-takes").hidden = !d;
+    updateStayFields();
   }
   for (const n of ["ekind", "etime", "eend", "etz"]) ef[n].addEventListener("input", updateTravelFields);
   // Ticket / seat boxes: at most one ticked per row, and ticking the ticked one clears it
@@ -1019,6 +1033,33 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
   };
   ef.ekind.addEventListener("input", updateSeatField);
 
+  // Stays: a check-out day after the check-in day ("From"/"To"), and the nights in between
+  let entryDays = [];
+  function fillEndDays(keep) {
+    const from = ef.eday.value;
+    if (!from) { ef.eendday.replaceChildren(new Option("—", "")); return; }
+    // Trip days after check-in, plus the morning after the trip's last night
+    const last = entryDays.at(-1);
+    const opts = [...entryDays, ...(last ? [addDays(last, 1)] : [])].filter((d) => d > from);
+    if (keep && keep > from && !opts.includes(keep)) opts.push(keep);
+    if (!opts.length) opts.push(addDays(from, 1));
+    ef.eendday.replaceChildren(new Option("—", ""), ...opts.map((d) => new Option(fmtDay(d), d)));
+    ef.eendday.value = keep && keep > from ? keep : "";
+  }
+  function updateStayFields() {
+    const stay = ef.ekind.value === "stay";
+    const dated = !!ef.eday.value;
+    $("entry-endday-field").hidden = !stay || !dated;
+    $("entry-day-label").textContent = stay && dated ? tr("From") : tr("Day");
+    const n = stay && dated && ef.eendday.value ? daysBetween(ef.eday.value, ef.eendday.value) : 0;
+    $("entry-nights").textContent = n ? fmtNights(n) : "";
+    $("entry-nights").hidden = !n;
+    // A stay over nights has no duration
+    $("entry-dur-field").hidden = TRAVEL.has(ef.ekind.value) || n > 0;
+  }
+  ef.eday.addEventListener("input", () => { fillEndDays(ef.eendday.value); updateStayFields(); });
+  for (const n of ["ekind", "eendday"]) ef[n].addEventListener("input", updateStayFields);
+
   function openEntry(e) {
     editingEntry = e.id ? e : null;
     draftPin = { lat: e.lat ?? null, lng: e.lng ?? null, label: "" };
@@ -1030,6 +1071,8 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     f.eday.replaceChildren(new Option(tr("💡 Idea (no day yet)"), ""), ...days.map((d, i) => new Option(`${tr("Day {n}", { n: i + 1 })} · ${fmtDay(d)}`, d)));
     if (e.day && !days.includes(e.day)) f.eday.append(new Option(fmtDay(e.day), e.day));
     f.eday.value = e.day ?? "";
+    entryDays = days;
+    fillEndDays(e.kind === "stay" ? e.end_day : null);
     f.etime.value = e.time?.slice(0, 5) ?? "";
     f.eend.value = e.end_time?.slice(0, 5) ?? "";
     const shift = e.tz_shift_min ?? 0;
@@ -1038,6 +1081,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     else f.edur.value = "";
     updateTravelFields();
     updateSeatField();
+    updateStayFields();
     f.eplace.value = e.place ?? "";
     f.eplaceto.value = e.place_to ?? "";
     f.eurl.value = e.url ?? "";
@@ -1109,7 +1153,8 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       time: f.etime.value || null,
       end_time: travel ? f.eend.value || null : null,
       tz_shift_min: travel && f.eend.value ? Number(f.etz.value) : null,
-      duration_min: travel ? travelMinutes(f.etime.value, f.eend.value, Number(f.etz.value)) : Number(f.edur.value) || null,
+      duration_min: travel ? travelMinutes(f.etime.value, f.eend.value, Number(f.etz.value))
+        : f.ekind.value === "stay" && f.eday.value && f.eendday.value ? null : Number(f.edur.value) || null,
       place: f.eplace.value.trim() || null,
       url: normalizeUrl(f.eurl.value),
       confirmation: f.econf.value.trim() || null,
@@ -1118,6 +1163,10 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       seat: f.ekind.value === "train" ? [...f.eseat].find((b) => b.checked)?.value ?? null : null,
       // only sent for trains (only trains show it), so other kinds save even where the column is missing
       ...(f.ekind.value === "train" ? { place_to: f.eplaceto.value.trim() || null } : {}),
+      // Also only sent when it matters (a stay, or clearing an old one)
+      ...(f.ekind.value === "stay" || editingEntry?.end_day
+        ? { end_day: f.ekind.value === "stay" && f.eday.value && f.eendday.value > f.eday.value ? f.eendday.value : null }
+        : {}),
       lat: draftPin.lat,
       lng: draftPin.lng,
     };

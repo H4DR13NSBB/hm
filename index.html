@@ -900,7 +900,11 @@
       <label class="field">Title
         <input name="etitle" type="text" maxlength="200" required />
       </label>
-      <label class="field">Day <select name="eday"></select></label>
+      <div class="field-row">
+        <label class="field"><span id="entry-day-label">Day</span> <select name="eday"></select></label>
+        <label id="entry-endday-field" class="field" hidden>To <select name="eendday"></select></label>
+      </div>
+      <p id="entry-nights" class="muted small-note" hidden></p>
       <label class="field"><span id="entry-place-label">Place / address</span>
         <div class="field-inline">
           <input name="eplace" type="text" maxlength="300" placeholder="Name or address" />

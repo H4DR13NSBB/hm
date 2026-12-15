@@ -22,7 +22,7 @@ const TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 // Table name -> storage key, which columns an update may change, and (for the
 // generic tables) which columns an insert accepts + their defaults.
-const ENTRY_COLS = ["day", "time", "kind", "title", "place", "url", "confirmation", "notes", "lat", "lng", "end_time", "tz_shift_min", "duration_min", "ticket", "seat", "place_to"];
+const ENTRY_COLS = ["day", "time", "kind", "title", "place", "url", "confirmation", "notes", "lat", "lng", "end_time", "tz_shift_min", "duration_min", "ticket", "seat", "place_to", "end_day"];
 const EXPENSE_COLS = ["kind", "paid_by", "amount_cents", "currency", "note", "spent_on"];
 const TABLES = {
   items:      { key: "duo-demo-items",      editable: ["x", "y", "w", "size", "body"] },
@@ -297,7 +297,7 @@ function seedTrips(a, b, ago) {
   });
   save("trip_entries", [
     e(1, 1, s, a, "flight", "Flight ZRH → LIS", { time: "07:40", end_time: "09:25", tz_shift_min: -60, duration_min: 165, place: "Lisbon Airport", confirmation: "LX2084 · K7Q2PX", lat: 38.7742, lng: -9.1342 }),
-    e(2, 1, s, b, "stay", "Check in: Casa do Alfama", { time: "15:00", place: "Alfama, Lisbon", confirmation: "BK-558213", lat: 38.7118, lng: -9.1300, notes: "Key box code arrives by email the day before." }),
+    e(2, 1, s, b, "stay", "Check in: Casa do Alfama", { end_day: addDays(s, 4), time: "15:00", place: "Alfama, Lisbon", confirmation: "BK-558213", lat: 38.7118, lng: -9.1300, notes: "Key box code arrives by email the day before." }),
     e(3, 1, addDays(s, 1), a, "activity", "Tram 28 + Castelo de São Jorge", { time: "10:00", duration_min: 180, place: "Castelo de São Jorge", lat: 38.7139, lng: -9.1335 }),
     e(4, 1, addDays(s, 1), b, "food", "Dinner at Time Out Market", { time: "20:00", place: "Mercado da Ribeira", lat: 38.7071, lng: -9.1458 }),
     e(5, 1, addDays(s, 2), a, "train", "Train to Sintra", { time: "09:30", place: "Rossio Station", place_to: "Sintra", lat: 38.7142, lng: -9.1410 }),
