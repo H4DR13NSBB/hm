@@ -10,6 +10,16 @@ export const ADMIN_NAME = "Hadrien";
 
 export const UPDATES = [
   {
+    v: 37,
+    date: "2026-12-14",
+    en: [
+      "Trips: every night of a stay now says Night x of n, the first one too, and sits at the bottom of its day. On the morning you leave, the stay shows at the top of the day as Check-out",
+    ],
+    fr: [
+      "Voyages : chaque nuit d'un hébergement indique maintenant Nuit x sur n, la première aussi, et se place en bas de sa journée. Le matin du départ, l'hébergement s'affiche en haut de la journée comme Départ",
+    ],
+  },
+  {
     v: 36,
     date: "2026-12-14",
     en: [

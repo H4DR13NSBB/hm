@@ -198,6 +198,7 @@ export const FR = {
   "1 night": "1 nuit",
   "{n} nights": "{n} nuits",
   "Night {i} of {n}": "Nuit {i} sur {n}",
+  "Check-out": "Départ",
   "Couldn't find that station.": "Gare introuvable.",
   "Find": "Trouver",
   "Remove pin": "Retirer l'épingle",

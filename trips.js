@@ -446,12 +446,15 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
       const head = el("div", "plan-day-head");
       head.append(el("h3", null, tr("Day {n}", { n: i + 1 })), el("span", "muted", fmtDay(d)), addButton(tr("Add to this day"), () => openEntry({ trip_id: t.id, day: d, kind: "activity" })));
       sec.append(head);
-      const list = mine.filter((e) => e.day === d).sort(byTime);
-      // Stays checked in on an earlier day, still on for tonight
-      const staying = mine.filter((e) => nightsOf(e) && e.day < d && d < e.end_day);
-      if (!list.length && !staying.length) sec.append(el("p", "plan-empty muted", tr("Nothing planned yet")));
-      staying.forEach((e) => sec.append(entryCard(e, false, null, daysBetween(e.day, d) + 1)));
+      // Stays over several nights: the morning you leave at the top of the day,
+      // every night you sleep there at the bottom
+      const leaving = mine.filter((e) => nightsOf(e) && e.end_day === d);
+      const sleeping = mine.filter((e) => nightsOf(e) && e.day <= d && d < e.end_day);
+      const list = mine.filter((e) => e.day === d && !nightsOf(e)).sort(byTime);
+      if (!list.length && !leaving.length && !sleeping.length) sec.append(el("p", "plan-empty muted", tr("Nothing planned yet")));
+      leaving.forEach((e) => sec.append(entryCard(e, false, null, "out")));
       list.forEach((e) => sec.append(entryCard(e)));
+      sleeping.forEach((e) => sec.append(entryCard(e, false, null, daysBetween(e.day, d) + 1)));
       return sec;
     });
     if (!days.length) out.push(el("p", "muted center pad", tr("No dates yet. Edit the trip to set them, or collect ideas in the meantime.")));
@@ -682,7 +685,7 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
   const headline = (e) => (isRoute(e) ? `${e.place || "?"} → ${e.place_to}` : e.title);
   const subline = (e) => (isRoute(e) ? e.title : e.place);
 
-  /** `night`: on a later night of a stay, which one (2 = the second). */
+  /** `night`: for a stay over several nights, which night this card is (1 = the first), or "out" on the check-out morning. */
   function entryCard(e, showDay = false, onOpen = null, night = 0) {
     const c = el("div", "entry-card");
     c.tabIndex = 0;
@@ -694,10 +697,12 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     const travel = TRAVEL.has(e.kind);
     const n = nightsOf(e);
     let time = e.time?.slice(0, 5) ?? "";
-    if (night) time = tr("Night {i} of {n}", { i: night, n }); // a later night of a stay
+    if (night === "out") time = tr("Check-out");
+    else if (night && n > 1) time = tr("Night {i} of {n}", { i: night, n });
+    else if (night) time = ""; // a single night needs no count
     else if (travel && e.end_time) time = `${time || "?"} → ${e.end_time.slice(0, 5)}`;
     else if (time && e.duration_min && !n) time += `–${clock(toMin(time) + e.duration_min)}`;
-    if (night) c.classList.add("entry-night");
+    if (night === "out" || night > 1) c.classList.add("entry-night"); // repeats of the stay, shown lighter
     if (time) title.append(el("span", "entry-time", time));
     title.append(document.createTextNode(headline(e)));
     main.append(title);
