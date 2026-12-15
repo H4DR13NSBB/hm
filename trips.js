@@ -12,9 +12,9 @@ const $ = (id) => document.getElementById(id);
 export const KINDS = {
   flight:    { icon: "✈️", label: tr("Flight") },
   stay:      { icon: "🛏️", label: tr("Stay") },
-  activity:  { icon: "🎟", label: tr("Activity") },
-  food:      { icon: "🍽", label: tr("Food") },
-  train:     { icon: "🚆", label: tr("Train") },
+  activity:  { icon: "🎟️", label: tr("Activity") },
+  food:      { icon: "🍽️", label: tr("Food") },
+  train:     { icon: "🚂", label: tr("Train") },
   transport: { icon: "🚌", label: tr("Transport") },
   place:     { icon: "📍", label: tr("Place") },
   other:     { icon: "📝", label: tr("Other") },

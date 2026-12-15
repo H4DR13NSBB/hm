@@ -30,7 +30,7 @@ const MODE_HUE = {
 };
 // The means you can filter on, as Transitous `transitModes`. All on = no filter.
 const MEANS = [
-  { id: "train", label: tr("🚆 Train"), modes: "HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,RAIL" },
+  { id: "train", label: tr("🚂 Train"), modes: "HIGHSPEED_RAIL,LONG_DISTANCE,NIGHT_RAIL,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,RAIL" },
   { id: "bus", label: tr("🚌 Bus"), modes: "BUS,COACH" },
   { id: "city", label: tr("🚋 Tram & metro"), modes: "TRAM,SUBWAY,METRO,FUNICULAR,AERIAL_LIFT,CABLE_CAR" },
   { id: "ferry", label: tr("⛴️ Ferry"), modes: "FERRY" },
