@@ -195,6 +195,7 @@ export const FR = {
   "Name or address": "Nom ou adresse",
   "From station": "Gare de départ",
   "To station": "Gare d'arrivée",
+  "Couldn't find that station.": "Gare introuvable.",
   "Find": "Trouver",
   "Remove pin": "Retirer l'épingle",
   "Link": "Lien",

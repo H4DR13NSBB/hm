@@ -14,9 +14,11 @@ export const UPDATES = [
     date: "2026-12-14",
     en: [
       "Trips: trains now have a From and a To station, shown as From → To at the top of the card, with the title under it",
+      "Train stations are looked up online as you type (or with Find), and picking the From station puts it on the map",
     ],
     fr: [
       "Voyages : les trains ont maintenant une gare de départ et une gare d'arrivée, affichées Départ → Arrivée en haut de la carte, avec le titre en dessous",
+      "Les gares se cherchent en ligne pendant que tu tapes (ou avec Trouver), et choisir la gare de départ la place sur la carte",
     ],
   },
   {

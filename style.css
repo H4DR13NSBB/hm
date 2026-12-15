@@ -769,6 +769,8 @@ button.small { min-height: 36px; padding: 0 14px; font-size: .9rem; }
 .field-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; }
 .field-inline { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .field-inline input { flex: 1; min-width: 0; }
+.field-inline .rt-ac { flex: 1; }
+.field-inline .rt-ac input { width: 100%; }
 select {
   font: inherit;
   font-size: max(16px, 1rem);

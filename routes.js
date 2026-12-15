@@ -140,6 +140,60 @@ async function geocode(text) {
   const rank = (m) => (m.modes?.length ? Math.min(...m.modes.map((x) => MODE_RANK[x] ?? 8)) : 99);
   return hits.sort((a, b) => rank(a) - rank(b) || (b.importance ?? 0) - (a.importance ?? 0)).slice(0, 6);
 }
+/**
+ * Station / place suggestions under `input` as it's typed (2+ letters), from Transitous.
+ * Wraps the input in a positioned box. `onPick(match)` runs when one is tapped, after
+ * the input gets its name. `when()` false = stay quiet. `search()` looks up right away.
+ */
+export function placeSuggest(input, { onPick = () => {}, when = () => true } = {}) {
+  const wrap = el("div", "rt-ac");
+  input.replaceWith(wrap);
+  input.autocomplete = "off";
+  const list = el("ul", "rt-sugg");
+  list.hidden = true;
+  wrap.append(input, list);
+  let timer = null, gen = 0;
+  async function search(force = false) {
+    const mine = ++gen;
+    const q = input.value.trim();
+    if (q.length < 2) { list.hidden = true; return []; }
+    let hits = [];
+    try { hits = await geocode(q); } catch { return []; }
+    if (mine !== gen || (!force && document.activeElement !== input)) return hits;
+    list.replaceChildren(...hits.map((m) => {
+      const li = el("li");
+      const b = button("rt-sugg-item");
+      b.type = "button";
+      b.tabIndex = -1;
+      b.append(el("span", "rt-sugg-icon", m.type === "STOP" ? "🚉" : m.type === "ADDRESS" ? "🏠" : "📍"));
+      const txt = el("span", "rt-sugg-text");
+      txt.append(el("b", null, m.name), el("small", "muted", areaOf(m)));
+      b.append(txt);
+      // Keep the focus in the input, so its blur doesn't hide the list before the tap lands
+      b.addEventListener("mousedown", (ev) => ev.preventDefault());
+      b.addEventListener("click", () => {
+        input.value = m.name;
+        list.hidden = true;
+        gen++;
+        onPick(m);
+      });
+      li.append(b);
+      return li;
+    }));
+    list.hidden = !hits.length;
+    return hits;
+  }
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    gen++;
+    if (!when() || input.value.trim().length < 2) { list.hidden = true; return; }
+    timer = setTimeout(search, 250);
+  });
+  input.addEventListener("blur", () => setTimeout(() => { list.hidden = true; }, 150));
+  input.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !list.hidden) { ev.preventDefault(); list.hidden = true; } });
+  return { search: () => search(true), close: () => { gen++; list.hidden = true; } };
+}
+
 const areaOf = (m) => m.areas?.find((a) => a.adminLevel === 8 && !a.matched)?.name
   || m.areas?.find((a) => (a.adminLevel === 4 || a.adminLevel === 6) && !a.matched)?.name || m.country || "";
 
@@ -171,55 +225,22 @@ export function createRoutes({ toast, save, transitFetch }) {
   form.noValidate = true;
 
   function placeInput(key, label) {
-    const wrap = el("div", "rt-ac");
     const input = el("input");
     input.type = "text";
-    input.autocomplete = "off";
     input.enterKeyHint = "next";
     input.placeholder = label;
     input.setAttribute("aria-label", label);
-    const list = el("ul", "rt-sugg");
-    list.hidden = true;
-    let timer = null, gen = 0;
-    input.addEventListener("input", () => {
-      picked[key] = null;
-      clearTimeout(timer);
-      const q = input.value.trim();
-      if (q.length < 2) { list.hidden = true; return; }
-      timer = setTimeout(async () => {
-        const mine = ++gen;
-        let hits = [];
-        try { hits = await geocode(q); } catch { return; }
-        if (mine !== gen || document.activeElement !== input) return;
-        list.replaceChildren(...hits.map((m) => {
-          const li = el("li");
-          const b = button("rt-sugg-item");
-          b.tabIndex = -1;
-          b.append(el("span", "rt-sugg-icon", m.type === "STOP" ? "🚉" : m.type === "ADDRESS" ? "🏠" : "📍"));
-          const txt = el("span", "rt-sugg-text");
-          txt.append(el("b", null, m.name), el("small", "muted", areaOf(m)));
-          b.append(txt);
-          // Keep the focus in the input, so its blur doesn't hide the list before the tap lands
-          b.addEventListener("mousedown", (ev) => ev.preventDefault());
-          b.addEventListener("click", () => choose(m));
-          li.append(b);
-          return li;
-        }));
-        list.hidden = !hits.length;
-      }, 250);
+    const holder = el("div");
+    holder.append(input);
+    placeSuggest(input, {
+      onPick: (m) => {
+        picked[key] = m;
+        if (key === "from") toInput.input.focus();
+        else input.blur();
+      },
     });
-    input.addEventListener("blur", () => setTimeout(() => { list.hidden = true; }, 150));
-    input.addEventListener("keydown", (ev) => { if (ev.key === "Escape") list.hidden = true; });
-    function choose(m) {
-      picked[key] = m;
-      input.value = m.name;
-      list.hidden = true;
-      gen++;
-      if (key === "from") toInput.input.focus();
-      else input.blur();
-    }
-    wrap.append(input, list);
-    return { wrap, input };
+    input.addEventListener("input", () => { picked[key] = null; });
+    return { wrap: holder.firstElementChild, input };
   }
 
   const fromInput = placeInput("from", tr("From"));

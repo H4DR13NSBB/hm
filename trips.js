@@ -5,7 +5,7 @@
 
 import { tr, locale } from "./i18n.js";
 import { remapRows } from "./offline.js";
-import { createRoutes } from "./routes.js";
+import { createRoutes, placeSuggest } from "./routes.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -1063,12 +1063,36 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     const f = $("entry-form").elements;
     const q = f.eplace.value.trim() || f.etitle.value.trim();
     if (!q) return updatePinStatus(tr("Type a place or a title first."));
+    if (isTrain() && f.eplace.value.trim()) {
+      updatePinStatus(tr("Searching…"));
+      const hits = await fromSuggest.search();
+      if (hits.length) return updatePinStatus();
+    }
     updatePinStatus(tr("Searching…"));
     const hit = await geocode(q, trips.get(currentId)?.destination);
     if (!hit) return updatePinStatus(tr("Couldn't find that. Try adding the city, or a full address."));
     draftPin = hit;
     updatePinStatus();
   });
+  // Trains: station suggestions from Transitous under From and To. Picking the From
+  // station also pins it on the map.
+  const isTrain = () => ef.ekind.value === "train";
+  const fromSuggest = placeSuggest(ef.eplace, {
+    when: isTrain,
+    onPick: (m) => {
+      if (m.lat == null || m.lon == null) return;
+      draftPin = { lat: m.lat, lng: m.lon, label: m.name };
+      updatePinStatus();
+    },
+  });
+  const toSuggest = placeSuggest(ef.eplaceto, { when: isTrain });
+  $("entry-find-to").addEventListener("click", async () => {
+    if (!ef.eplaceto.value.trim()) return;
+    const hits = await toSuggest.search();
+    if (!hits.length) toast(tr("Couldn't find that station."));
+  });
+  $("entry-dialog").addEventListener("close", () => { fromSuggest.close(); toSuggest.close(); });
+
   $("entry-unpin").addEventListener("click", () => {
     draftPin = { lat: null, lng: null, label: "" };
     updatePinStatus();
