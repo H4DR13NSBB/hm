@@ -35,11 +35,13 @@ export const UPDATES = [
     en: [
       "Trips: trains now have a From and a To station, shown as From → To at the top of the card, with the title under it",
       "Trips: a stay has a From and a To day. From day 2 to day 6 is the nights of 2, 3, 4 and 5, and the stay shows on each of those days in the plan",
+      "Restaurants and stays say Need to book, Booked or No booking needed instead of tickets",
       "Train stations are looked up online as you type (or with Find), and picking the From station puts it on the map",
     ],
     fr: [
       "Voyages : les trains ont maintenant une gare de départ et une gare d'arrivée, affichées Départ → Arrivée en haut de la carte, avec le titre en dessous",
       "Voyages : un hébergement a un jour Du et un jour Au. Du jour 2 au jour 6, ce sont les nuits du 2, 3, 4 et 5, et l'hébergement s'affiche chacun de ces jours dans le plan",
+      "Restaurants et hébergements affichent À réserver, Réservé ou Pas besoin de réserver au lieu de billets",
       "Les gares se cherchent en ligne pendant que tu tapes (ou avec Trouver), et choisir la gare de départ la place sur la carte",
     ],
   },

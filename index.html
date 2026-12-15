@@ -924,10 +924,10 @@
       <label class="field">Link <input name="eurl" type="url" inputmode="url" maxlength="2000" placeholder="https://…" /></label>
       <label class="field">Booking ref <input name="econf" type="text" maxlength="120" placeholder="Confirmation number" /></label>
       <fieldset id="entry-ticket" class="field ticket-field">
-        <legend>Ticket</legend>
-        <label class="ticket-opt need"><input type="checkbox" name="eticket" value="need" /> Need ticket</label>
-        <label class="ticket-opt got"><input type="checkbox" name="eticket" value="got" /> Got ticket</label>
-        <label class="ticket-opt none"><input type="checkbox" name="eticket" value="none" /> No ticket needed</label>
+        <legend id="entry-ticket-legend">Ticket</legend>
+        <label class="ticket-opt need"><input type="checkbox" name="eticket" value="need" /> <span id="entry-ticket-need">Need ticket</span></label>
+        <label class="ticket-opt got"><input type="checkbox" name="eticket" value="got" /> <span id="entry-ticket-got">Got ticket</span></label>
+        <label class="ticket-opt none"><input type="checkbox" name="eticket" value="none" /> <span id="entry-ticket-none">No ticket needed</span></label>
       </fieldset>
       <fieldset id="entry-seat" class="field ticket-field" hidden>
         <legend>Seat reservation</legend>

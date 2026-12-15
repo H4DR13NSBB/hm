@@ -1038,6 +1038,12 @@ export function createTrips({ sb, getMe, getMembers, colorOf, toast, resolveMaps
     $("entry-seat").hidden = !train;
     $("entry-to-field").hidden = !train;
     $("entry-place-label").textContent = train ? tr("From station") : tr("Place / address");
+    // Restaurants and stays are booked, not ticketed (same three values)
+    const book = ["food", "stay"].includes(ef.ekind.value);
+    $("entry-ticket-legend").textContent = book ? tr("Booking") : tr("Ticket");
+    $("entry-ticket-need").textContent = book ? tr("Need to book") : tr("Need ticket");
+    $("entry-ticket-got").textContent = book ? tr("Booked") : tr("Got ticket");
+    $("entry-ticket-none").textContent = book ? tr("No booking needed") : tr("No ticket needed");
   };
   ef.ekind.addEventListener("input", updateSeatField);
 
